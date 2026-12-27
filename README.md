@@ -11,11 +11,14 @@ Telegram en est reprise.
 « Ligne bleue » = MACD (12, 26), « ligne orange » = signal (9), « moyenne 200 » = moyenne simple des 200 dernières
 clôtures. Seules les bougies terminées comptent. Pour une **vente**, tout est inversé.
 
-| Signal | Achat |
+**Règle du niveau 0 :** pour un achat, la bleue est au-dessus de l'orange **et les deux lignes sont au-dessus de 0**.
+Pour une vente, la bleue est sous l'orange et les deux sont sous 0. Il faut en plus un de ces cas :
+
+| Signal | Achat (prix au-dessus de la moyenne 200) |
 |---|---|
-| **Creux** | Le prix est au-dessus de la moyenne 200 et la bleue passe au-dessus de l'orange, **sous zéro** |
-| **Cassure** | Le prix, resté 10 bougies sous la moyenne 200, clôture au-dessus, et la bleue est au-dessus de l'orange (les deux en 3 bougies au plus) |
-| **Rebond** | Le prix, resté 20 bougies au-dessus de la moyenne 200, vient la toucher, puis la bleue repasse au-dessus de l'orange |
+| **Élan** | La bleue vient de repasser au-dessus de l'orange |
+| **Cassure** | Le prix, resté 10 bougies sous la moyenne 200, vient de clôturer au-dessus (3 bougies au plus) |
+| **Rebond** | Le prix, resté 20 bougies au-dessus de la moyenne 200, est venu la toucher, puis la bleue repasse au-dessus de l'orange |
 
 **Filtre contre les signaux bizarres.** Un achat n'est envoyé que si :
 - la ligne bleue est au-dessus de l'orange (MACD et prix d'accord) ;
@@ -33,18 +36,18 @@ par trade. Il faut 33,3 % de gagnants pour être à zéro avant le spread.
 
 | Unité | Trades | Gagnants | Moyenne par trade | Signaux par jour (13 marchés) |
 |---|---|---|---|---|
-| M15 | 11 532 | 33,2 % | **-0,019 R** (±0,026) | 6 à 7 |
-| M30 | 5 658 | 33,3 % | **-0,012 R** (±0,037) | 3 |
-| **H1** | **2 870** | **35,5 %** | **+0,058 R** (±0,053) | 1 à 2 |
-| H4 | 732 | 33,9 % | +0,012 R (±0,103) | 1 tous les 2 ou 3 jours |
+| M15 | 10 018 | 33,3 % | -0,016 R (±0,028) | 5 à 6 |
+| M30 | 5 027 | 34,0 % | +0,009 R (±0,039) | 3 |
+| H1 | 2 559 | 33,8 % | +0,005 R (±0,055) | 1 à 2 |
+| **H4** | **623** | **36,4 %** | **+0,089 R** (±0,113) | 1 tous les 3 jours |
 
 Le BTC/USD a été ajouté ensuite, avec trop peu de trades pour conclure (H1 : 46 trades en 11 mois).
 
-H1 est la seule unité positive dans les deux moitiés du passé. Le SL et le TP ont été choisis sur H1, ce qui l'avantage.
-Sans filtre, H1 donne +0,066 R (±0,046) : le filtre donne des signaux plus propres, pas un meilleur gain moyen.
+Aucune unité n'est prouvée gagnante ; H4 est la plus prometteuse. L'ancienne règle (croisement du côté opposé de 0)
+donnait +0,058 R en H1 et +0,012 R en H4.
 
 **À lire avant de trader :**
-- L'avantage **n'est pas prouvé** : la marge d'erreur est presque aussi grande que le gain en H1, et plus grande ailleurs.
+- L'avantage **n'est pas prouvé** : la marge d'erreur est plus grande que le gain sur toutes les unités.
 - Le SL et le TP ont été choisis parmi 30 placements, le filtre parmi 7 : le vrai résultat peut être moins bon.
 - Les **frais de nuit ne sont pas comptés**, alors que les positions peuvent durer plusieurs jours.
 - Environ 2 trades sur 3 sont perdants, avec de longues séries de pertes. **À utiliser en démo d'abord.** Ceci n'est pas un conseil financier.
@@ -86,7 +89,7 @@ sur GitHub en même temps, sinon tu reçois tout en double.
 |---|---|
 | `marches` | nom affiché -> code Deriv |
 | `unites` | unités surveillées : `M15`, `M30`, `H1`, `H4` |
-| `types` | signaux actifs : `creux`, `cassure`, `rebond` |
+| `types` | signaux actifs : `elan`, `cassure`, `rebond` |
 | `filtre` | `true` : écarte les signaux bizarres ; `false` : les envoie tous |
 | `sl_atr` | distance du SL, en ATR (4) |
 | `objectif_r` | TP = N fois la distance du SL (2) |

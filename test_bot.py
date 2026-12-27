@@ -28,8 +28,9 @@ class Tests(unittest.TestCase):
         cls.sig = tous_les_signaux(cls.b)
 
     def test_trois_types_et_prix(self):
-        self.assertEqual({s["type"] for s in self.sig}, set(TYPES))
-        for s in self.sig:
+        longue = tous_les_signaux(marche(5, 40000))      # le rebond est rare
+        self.assertEqual({s["type"] for s in longue}, set(TYPES))
+        for s in longue:
             self.assertEqual(s["sl"] < s["prix"] < s["tp"], s["sens"] == "ACHAT")
             self.assertAlmostEqual(abs(s["tp"] - s["prix"]), 2 * abs(s["sl"] - s["prix"]))
 
@@ -58,13 +59,22 @@ class Tests(unittest.TestCase):
             traverse = sum((c[k] > moy[k]) != (c[k - 1] > moy[k - 1]) for k in range(i - 99, i + 1))
             self.assertEqual(i in gardes, moy[i] > moy[i - 24] and traverse <= 4)
 
-    def test_macd_toujours_daccord(self):
-        """Jamais d'achat si la bleue est sous l'orange (ni de vente si elle est au-dessus)."""
-        for b in (self.b, miroir(self.b)):
-            c = [x[4] for x in b]
-            m = [p - q for p, q in zip(ema(c, 12), ema(c, 26))]
-            s = ema(m, 9)
-            self.assertTrue(all(m[i] > s[i] for i, *_ in achats(b)))
+    def test_niveau_zero(self):
+        """Achat : bleue au-dessus de l'orange, les deux au-dessus de zéro. Vente : l'inverse exact."""
+        c = [x[4] for x in self.b]
+        m = [p - q for p, q in zip(ema(c, 12), ema(c, 26))]
+        s = ema(m, 9)
+        for q in self.sig:
+            i = q["index"]
+            self.assertTrue(m[i] > s[i] > 0 if q["sens"] == "ACHAT" else m[i] < s[i] < 0)
+
+    def test_ancien_signal_suivi(self):
+        """Un signal « creux » envoyé avant le changement de règle est suivi jusqu'à sa fin."""
+        etat = {"ouverts": {"X|H1": {"sens": "ACHAT", "type": "creux", "epoch": 0, "prix": 10, "sl": 5, "tp": 12}}}
+        msgs = []
+        bot.passage({**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}, etat, lambda m: msgs.append(m) or True,
+                    {("X", H1): [(H1, 10, 13, 9, 11)]}, 2 * H1 + 60)
+        self.assertIn("TP touché", msgs[0])
 
     def test_direct_egal_backtest(self):
         """Avec 1000 bougies et sans voir la suite, le direct retrouve les signaux du backtest."""

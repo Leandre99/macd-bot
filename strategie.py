@@ -2,20 +2,23 @@
 
 Les signaux sont décrits pour l'ACHAT ; pour la VENTE on inverse le signe des prix : règles exactement symétriques.
 
-creux   : prix au-dessus de la moyenne 200, la ligne bleue (MACD) passe au-dessus de l'orange (signal), sous zéro.
-cassure : le prix, resté sous la moyenne 200 pendant 10 bougies, clôture au-dessus, et la bleue est au-dessus
-          de l'orange. Les deux conditions doivent être réunies en 3 bougies au plus.
-rebond  : le prix, resté au-dessus de la moyenne 200 pendant 20 bougies, vient la toucher (à 0,25 ATR près, dans
-          les 5 dernières bougies), puis la bleue repasse au-dessus de l'orange.
+Règle du niveau 0, obligatoire pour tous les signaux : la ligne bleue (MACD) est au-dessus de l'orange (signal), et
+les DEUX lignes sont au-dessus de zéro. Avec le prix au-dessus de la moyenne 200, il faut en plus un de ces cas :
+
+cassure : le prix, resté sous la moyenne 200 pendant 10 bougies, vient de clôturer au-dessus (3 bougies au plus).
+rebond  : le prix, resté au-dessus de la moyenne 200 pendant 20 bougies, est venu la toucher (à 0,25 ATR près, dans
+          les 5 dernières bougies), et la bleue vient de repasser au-dessus de l'orange.
+elan    : la bleue vient de repasser au-dessus de l'orange, sans cassure ni rebond.
 
 Filtre contre les signaux bizarres (les deux conditions sont obligatoires) :
 - la moyenne 200 monte : elle est plus haute qu'il y a 24 bougies ;
 - le marché a une direction : le prix a traversé la moyenne 200 au plus 4 fois en 100 bougies.
 """
 UNITES = {"M15": 900, "M30": 1800, "H1": 3600, "H4": 14400}
-TYPES = ("creux", "cassure", "rebond")
-NOMS = {"creux": "Creux dans la tendance", "cassure": "Cassure de la moyenne 200",
-        "rebond": "Rebond sur la moyenne 200"}
+TYPES = ("elan", "cassure", "rebond")
+NOMS = {"elan": "Élan dans la tendance", "cassure": "Cassure de la moyenne 200",
+        "rebond": "Rebond sur la moyenne 200",
+        "creux": "Creux dans la tendance"}      # ancienne règle : seulement pour les signaux déjà suivis
 
 
 def miroir(b):
@@ -41,7 +44,7 @@ def atr(b):
 
 
 def achats(b, types=TYPES, filtre=True):
-    """Signaux d'achat : liste de (index, type, ATR). Un rebond qui est aussi un creux est appelé rebond."""
+    """Signaux d'achat : liste de (index, type, ATR). """
     c = [x[4] for x in b]
     m = [p - q for p, q in zip(ema(c, 12), ema(c, 26))]
     s, a = ema(m, 9), atr(b)
@@ -57,7 +60,8 @@ def achats(b, types=TYPES, filtre=True):
         if i < 300:
             continue
         haut = c[i] > moy[i]
-        croise = m[i] > s[i] and m[i - 1] <= s[i - 1]
+        accord = m[i] > s[i] > 0                    # bleue au-dessus de l'orange, les deux au-dessus de zéro
+        croise = accord and m[i - 1] <= s[i - 1]
         if haut and dessous >= 10:
             cassure = i
         elif not haut:
@@ -67,9 +71,9 @@ def achats(b, types=TYPES, filtre=True):
             touche = any(b[j][3] <= moy[j] + 0.25 * a[j] for j in range(i - 4, i + 1))
             if "rebond" in types and dessus >= 20 and touche:
                 trouve = "rebond"
-            elif "creux" in types and m[i] < 0:
-                trouve = "creux"
-        if trouve is None and "cassure" in types and haut and m[i] > s[i] and i - cassure < 3:
+            elif "elan" in types:
+                trouve = "elan"
+        if trouve is None and "cassure" in types and haut and accord and i - cassure < 3:
             trouve = "cassure"
         if trouve and i - cassure < 3:
             cassure = -99       # une cassure = un signal
