@@ -1,8 +1,10 @@
 """python -m unittest"""
 import random
 import unittest
+from unittest import mock
 
 import bot
+import services
 from strategie import TYPES, UNITES, achats, ema, issue, miroir, tous_les_signaux
 
 H1 = UNITES["H1"]
@@ -110,6 +112,21 @@ class Tests(unittest.TestCase):
         self.assertEqual([next(u for u in UNITES if f"({u})" in m) for m in msgs], list(UNITES))
         self.assertEqual(len(etat["ouverts"]), 4)
         self.assertEqual(bot.passage(cfg, etat, lambda m: True, {}, t + 16 * 60), (0, 1))
+
+    def test_coupure_deriv(self):
+        """Deriv coupe au milieu : ce qui est reçu est gardé, seul le reste est redemandé."""
+        demandes = []
+
+        async def faux(lot, nombre, out):
+            demandes.append(list(lot))
+            out[lot[0]] = ["prix"]
+            if len(demandes) == 1:
+                raise OSError("coupure")
+            out.update({d: ["prix"] for d in lot})
+        with mock.patch.object(services, "_bougies", faux), mock.patch.object(services.time, "sleep"):
+            r = services.bougies([("A", 900), ("B", 900)], 10)
+        self.assertEqual(demandes, [[("A", 900), ("B", 900)], [("B", 900)]])
+        self.assertEqual(set(r), {("A", 900), ("B", 900)})
 
 
 if __name__ == "__main__":

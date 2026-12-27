@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 
 import websockets
+import websockets.exceptions
 
 WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public"
 log = logging.getLogger("macd")
@@ -14,7 +15,7 @@ log = logging.getLogger("macd")
 
 async def _demande(ws, code, unite, fin, nombre):
     """Une page de bougies (Deriv en renvoie 2000 au plus). Attend si Deriv demande de ralentir."""
-    for _ in range(30):
+    for essai in range(8):
         await ws.send(json.dumps({"ticks_history": code, "count": nombre, "end": str(fin),
                                   "granularity": unite, "style": "candles"}))
         r = json.loads(await asyncio.wait_for(ws.recv(), 30))
@@ -23,12 +24,11 @@ async def _demande(ws, code, unite, fin, nombre):
             return [(int(x["epoch"]), *(float(x[k]) for k in ("open", "high", "low", "close"))) for x in r["candles"]]
         if "rate limit" not in erreur:
             raise ValueError(erreur)
-        await asyncio.sleep(3)
+        await asyncio.sleep(min(30, 4 * 2 ** essai))      # insister trop vite fait couper la connexion
     raise ValueError("Deriv limite les demandes")
 
 
-async def _bougies(demandes, nombre):
-    out = {}
+async def _bougies(demandes, nombre, out):
     async with websockets.connect(WS_URL, open_timeout=20, close_timeout=5, max_size=2 ** 24) as ws:
         for code, unite in demandes:
             fin, recu = int(time.time()), {}
@@ -45,19 +45,21 @@ async def _bougies(demandes, nombre):
                 log.info("%s : %d bougies reçues", code, len(recu))
             maintenant = time.time()
             out[code, unite] = [recu[t] for t in sorted(recu) if t + unite <= maintenant][-nombre:]
-    return out
 
 
 def bougies(demandes, nombre):
-    """demandes = [(code, secondes)] -> {(code, secondes): bougies terminées}. Un nouvel essai après 20 s si Deriv ne répond pas."""
+    """demandes = [(code, secondes)] -> {(code, secondes): bougies terminées}. Si Deriv coupe : nouvel essai après 20 s,
+    seulement pour ce qui manque ; ce qui est déjà reçu est gardé."""
+    out = {}
     for essai in range(2):
         try:
-            return asyncio.run(_bougies(list(demandes), nombre))
+            asyncio.run(_bougies([d for d in demandes if d not in out], nombre, out))
+            break
         except (websockets.exceptions.WebSocketException, OSError, asyncio.TimeoutError) as e:
             log.warning("Deriv injoignable : %s", e)
             if essai == 0:
                 time.sleep(20)
-    return {}
+    return out
 
 
 def telegram(jeton, methode, **donnees):
