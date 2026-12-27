@@ -1,6 +1,6 @@
 # MACD Bot : signaux MACD + moyenne 200 sur Telegram
 
-Ce bot surveille l'or, le Step Index et 11 indices Volatility en **H1**, et envoie un message Telegram à chaque signal.
+Ce bot surveille l'or, le Step Index et 11 indices Volatility en **M15, M30, H1 et H4**, et envoie un message Telegram à chaque signal.
 **Il ne prend aucune position.** Les prix viennent de l'API publique de Deriv : ni compte, ni MT5, ni mot de passe.
 
 Projet indépendant de [TrendBot](https://github.com/Leandre99/Trenbot) ; seule la façon de lire Deriv et d'écrire sur
@@ -24,25 +24,25 @@ clôtures. Seules les bougies terminées comptent. Pour une **vente**, tout est 
 
 - **SL** : 4 ATR (4 fois la taille moyenne d'une bougie).
 - **TP** : 2 fois la distance du SL.
-- Un seul signal suivi à la fois par marché. Le bot prévient quand le TP ou le SL est touché et tient un bilan par type.
+- Un seul signal suivi à la fois par marché et par unité. Le bot prévient quand le TP ou le SL est touché et tient un bilan par unité.
 
 ## Ce que disent les tests
 
-Prix H1 de MetaTrader (Deriv), or depuis 2011 et 8 indices Volatility, spread compris, une position à la fois par
-marché. R = montant risqué par trade.
+Prix de MetaTrader (Deriv), or depuis 2011 et 9 indices Volatility, spread compris, avec le filtre. R = montant risqué
+par trade. Il faut 33,3 % de gagnants pour être à zéro avant le spread.
 
-| | Trades | Gagnants | Moyenne par trade |
-|---|---|---|---|
-| **Avec filtre (réglage du bot)** | **3 276** | **35,3 %** | **+0,050 R (±0,049)** |
-| dont creux | 2 567 | 35,2 % | +0,048 R (±0,055) |
-| dont cassure | 474 | 36,7 % | +0,093 R (±0,130) |
-| dont rebond | 235 | 33,2 % | -0,013 R (±0,181) |
-| Sans filtre | 4 315 | 35,8 % | +0,066 R (±0,043) |
+| Unité | Trades | Gagnants | Moyenne par trade | Signaux par jour (13 marchés) |
+|---|---|---|---|---|
+| M15 | 11 532 | 33,2 % | **-0,019 R** (±0,026) | 6 à 7 |
+| M30 | 5 658 | 33,3 % | **-0,012 R** (±0,037) | 3 |
+| **H1** | **2 870** | **35,5 %** | **+0,058 R** (±0,053) | 1 à 2 |
+| H4 | 732 | 33,9 % | +0,012 R (±0,103) | 1 tous les 2 ou 3 jours |
 
-Le filtre donne moins de signaux et des signaux plus propres, mais il n'améliore pas le gain moyen dans ce test.
+H1 est la seule unité positive dans les deux moitiés du passé. Le SL et le TP ont été choisis sur H1, ce qui l'avantage.
+Sans filtre, H1 donne +0,066 R (±0,046) : le filtre donne des signaux plus propres, pas un meilleur gain moyen.
 
 **À lire avant de trader :**
-- L'avantage **n'est pas prouvé** : la marge d'erreur est presque aussi grande que le gain.
+- L'avantage **n'est pas prouvé** : la marge d'erreur est presque aussi grande que le gain en H1, et plus grande ailleurs.
 - Le SL et le TP ont été choisis parmi 30 placements, le filtre parmi 7 : le vrai résultat peut être moins bon.
 - Les **frais de nuit ne sont pas comptés**, alors que les positions peuvent durer plusieurs jours.
 - Environ 2 trades sur 3 sont perdants, avec de longues séries de pertes. **À utiliser en démo d'abord.** Ceci n'est pas un conseil financier.
@@ -71,10 +71,11 @@ python bot.py                         # tourne en continu, tant que le PC est al
 3. Ensuite le bot passe tout seul plusieurs fois par heure.
 
 4. Horloge Cloudflare (conseillé) : crée un worker, colle [`cloudflare/worker.js`](cloudflare/worker.js), ajoute le
-   secret `GITHUB_TOKEN` (jeton fine-grained, ce dépôt seulement, « Actions : Read and write ») et le cron `1,11 * * * *`.
+   secret `GITHUB_TOKEN` (jeton fine-grained, ce dépôt seulement, « Actions : Read and write ») et le cron
+   `1,6,16,21,31,36,46,51 * * * *`.
 
 Sans horloge, GitHub peut retarder ou sauter des passages : un signal peut arriver en retard, ou manquer si aucun passage n'a lieu
-dans l'heure. Un dépôt **public** est gratuit ; un dépôt privé a un quota de minutes. N'utilise pas le bot sur ton PC et
+avant la fermeture de la bougie suivante. Un dépôt **public** est gratuit ; un dépôt privé a un quota de minutes. N'utilise pas le bot sur ton PC et
 sur GitHub en même temps, sinon tu reçois tout en double.
 
 ## Réglages (`config.json`)
@@ -82,6 +83,7 @@ sur GitHub en même temps, sinon tu reçois tout en double.
 | Clé | Rôle |
 |---|---|
 | `marches` | nom affiché -> code Deriv |
+| `unites` | unités surveillées : `M15`, `M30`, `H1`, `H4` |
 | `types` | signaux actifs : `creux`, `cassure`, `rebond` |
 | `filtre` | `true` : écarte les signaux bizarres ; `false` : les envoie tous |
 | `sl_atr` | distance du SL, en ATR (4) |
@@ -96,7 +98,7 @@ sur GitHub en même temps, sinon tu reçois tout en double.
 | `strategie.py` | les règles : signaux, SL, TP |
 | `services.py` | prix Deriv et messages Telegram |
 | `bot.py` | la surveillance |
-| `backtest.py` | test sur le passé : `python backtest.py --jours 80` (plus de 80 jours : lent, Deriv limite les demandes) |
+| `backtest.py` | test sur le passé : `python backtest.py --unite H1 --jours 80` (plus de 2000 bougies : lent, Deriv limite les demandes) |
 | `test_bot.py` | vérifications : `python -m unittest` |
-| `cloudflare/worker.js` | horloge : réveille GitHub chaque heure |
+| `cloudflare/worker.js` | horloge : réveille GitHub après chaque bougie M15 |
 | `.github/workflows/` | passages automatiques et tests sur GitHub |

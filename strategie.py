@@ -1,4 +1,4 @@
-"""Stratégie MACD + moyenne 200, en H1. Une bougie = (epoch, open, high, low, close), bougies TERMINÉES seulement.
+"""Stratégie MACD + moyenne 200, en M15, M30, H1 et H4. Une bougie = (epoch, open, high, low, close), bougies TERMINÉES seulement.
 
 Les signaux sont décrits pour l'ACHAT ; pour la VENTE on inverse le signe des prix : règles exactement symétriques.
 
@@ -12,7 +12,7 @@ Filtre contre les signaux bizarres (les deux conditions sont obligatoires) :
 - la moyenne 200 monte : elle est plus haute qu'il y a 24 bougies ;
 - le marché a une direction : le prix a traversé la moyenne 200 au plus 4 fois en 100 bougies.
 """
-H1 = 3600
+UNITES = {"M15": 900, "M30": 1800, "H1": 3600, "H4": 14400}
 TYPES = ("creux", "cassure", "rebond")
 NOMS = {"creux": "Creux dans la tendance", "cassure": "Cassure de la moyenne 200",
         "rebond": "Rebond sur la moyenne 200"}

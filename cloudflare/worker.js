@@ -1,6 +1,6 @@
 // Horloge du bot MACD (Cloudflare Workers, gratuit). GitHub saute souvent ses passages programmés : ce worker lui
-// en demande un à l'heure pile. Il ne lit aucun prix et n'envoie aucun message : c'est bot.py qui décide.
-// Déclencheur (Settings > Trigger events > Cron) : 1,11 * * * *   (1 min après la clôture H1, puis un essai de secours)
+// en demande un après chaque bougie M15. Il ne lit aucun prix et n'envoie aucun message : c'est bot.py qui décide.
+// Déclencheur (Settings > Trigger events > Cron) : 1,6,16,21,31,36,46,51 * * * *   (1 min après chaque M15, puis un secours)
 // Secret (Settings > Variables and Secrets) : GITHUB_TOKEN = jeton GitHub « fine-grained », dépôt macd-bot seulement,
 // droit « Actions : Read and write ».
 const PASSAGE = "https://api.github.com/repos/Leandre99/macd-bot/actions/workflows/signaux.yml/dispatches";

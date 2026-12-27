@@ -1,4 +1,4 @@
-"""Backtest sur l'historique H1 de Deriv.   python backtest.py [--jours 80] [--spread 0.02]
+"""Backtest sur l'historique de Deriv.   python backtest.py [--unite H1] [--jours 80] [--spread 0.02]
 
 Entrée à la clôture du signal, une position à la fois par marché, SL et TP dans la même bougie = perte.
 Frais de nuit NON comptés. R = montant risqué par trade.
@@ -9,7 +9,7 @@ import sys
 
 from bot import reglages
 from services import bougies
-from strategie import H1, TYPES, issue, tous_les_signaux
+from strategie import TYPES, UNITES, issue, tous_les_signaux
 
 # Spreads en % du prix relevés dans MetaTrader (Deriv démo) le 27/12/2026 ; les autres marchés : --spread.
 SPREADS = {"frxXAUUSD": 0.011, "R_10": 0.0038, "R_25": 0.011, "R_50": 0.0378, "R_75": 0.0426, "R_100": 0.0869,
@@ -31,16 +31,17 @@ def main():
     sys.stderr.reconfigure(encoding="utf-8")
     logging.basicConfig(level=logging.INFO, format="  %(message)s")      # avancement du téléchargement
     ap = argparse.ArgumentParser()
+    ap.add_argument("--unite", choices=UNITES, default="H1")
     ap.add_argument("--jours", type=int, default=80)
     ap.add_argument("--spread", type=float, default=0.02, help="en %% du prix, pour les marchés sans spread relevé")
     a = ap.parse_args()
     cfg, tous = reglages(), []
-    data = bougies(cfg["marches"].values(), H1, a.jours * 24)
+    data = bougies([(c, UNITES[a.unite]) for c in cfg["marches"].values()], a.jours * 86400 // UNITES[a.unite])
     zero = 100 / (1 + cfg["objectif_r"])
-    print(f"{a.jours} jours au plus. Équilibre avant spread : {zero:.1f} % de gagnants.\n")
+    print(f"{a.unite}, {a.jours} jours au plus. Équilibre avant spread : {zero:.1f} % de gagnants.\n")
     print(f"{'':<28}{'Trades':>7}{'Gagnants':>11}{'Brut R':>9}{'Net R (95 %)':>17}")
     for nom, code in cfg["marches"].items():
-        b, libre, ts = data.get(code) or [], -1, []
+        b, libre, ts = data.get((code, UNITES[a.unite])) or [], -1, []
         for s in tous_les_signaux(b, cfg["sl_atr"], cfg["objectif_r"], cfg["types"], cfg["filtre"]):
             if s["index"] < libre:
                 continue

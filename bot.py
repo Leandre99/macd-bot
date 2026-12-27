@@ -1,4 +1,4 @@
-"""Bot de SIGNAUX MACD + moyenne 200 en H1. Il n'ouvre aucune position.
+"""Bot de SIGNAUX MACD + moyenne 200 en M15, M30, H1 et H4. Il n'ouvre aucune position.
 
     python bot.py --telegram            # une fois : branche Telegram (jeton de @BotFather)
     python bot.py --test                # message d'essai
@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from services import bougies, envoie, log, telegram
-from strategie import H1, NOMS, TYPES, issue, tous_les_signaux
+from strategie import NOMS, TYPES, UNITES, issue, tous_les_signaux
 
 ICI = Path(__file__).parent
 CONFIG, ETAT = ICI / "config.json", ICI / "etat.json"
@@ -31,6 +31,7 @@ DEFAUT = {
         "Volatility 10 (1s)": "1HZ10V", "Volatility 15 (1s)": "1HZ15V", "Volatility 25 (1s)": "1HZ25V",
         "Volatility 50 (1s)": "1HZ50V", "Volatility 75 (1s)": "1HZ75V", "Volatility 100 (1s)": "1HZ100V",
     },
+    "unites": list(UNITES),     # unités surveillées : M15, M30, H1, H4
     "types": list(TYPES),       # signaux actifs : creux, cassure, rebond
     "filtre": True,             # écarte les signaux bizarres (moyenne 200 à plat ou traversée sans arrêt)
     "sl_atr": 4.0,              # SL à 4 fois la taille moyenne d'une bougie
@@ -52,6 +53,9 @@ def reglages():
     inconnus = set(cfg["types"]) - set(TYPES)
     if inconnus:
         raise SystemExit(f"Type de signal inconnu dans config.json : {inconnus}. Choix : {TYPES}")
+    inconnues = set(cfg["unites"]) - set(UNITES)
+    if inconnues:
+        raise SystemExit(f"Unité inconnue dans config.json : {inconnues}. Choix : {list(UNITES)}")
     for k in ("telegram_token", "telegram_chat_id"):        # secrets GitHub : jamais écrits sur disque
         cfg[k] = os.environ.get(k.upper(), "").strip() or cfg[k]
     return cfg
@@ -62,39 +66,50 @@ def prix(x):
 
 
 def passage(cfg, etat, dire, data=None, maintenant=None):
-    """Un passage sur tous les marchés. dire(texte) envoie le message et renvoie True s'il est parti."""
+    """Un passage. Ne lit que les bougies fermées depuis le passage d'avant ; renvoie (lues, demandées).
+
+    dire(texte) envoie le message et renvoie True s'il est parti ; sinon tout est retenté au passage suivant.
+    """
     maintenant = maintenant or time.time()
-    data = bougies(cfg["marches"].values(), H1, NB_BOUGIES) if data is None else data
-    derniere = int(maintenant) // H1 * H1 - H1
     ouverts, bilans, vus = (etat.setdefault(k, {}) for k in ("ouverts", "bilans", "vus"))
+    afaire = []
+    for u in cfg["unites"]:
+        g = UNITES[u]
+        derniere = int(maintenant) // g * g - g
+        afaire += [(nom, code, u, g, derniere) for nom, code in cfg["marches"].items() if vus.get(f"{code}|{u}") != derniere]
+    if data is None:
+        data = bougies([(code, g) for _, code, _, g, _ in afaire], NB_BOUGIES) if afaire else {}
     lus = 0
-    for nom, code in cfg["marches"].items():
-        b = data.get(code)
+    for nom, code, u, g, derniere in afaire:
+        b, cle = data.get((code, g)), f"{code}|{u}"
         if not b:
             continue
         lus += 1
-        p = ouverts.get(code)
+        p = ouverts.get(cle)
         fin = issue(p, b)[0] if p else None
         if fin:
-            x = dict(bilans.get(p["type"], {"TP": 0, "SL": 0}))
+            x = dict(bilans.get(u, {"TP": 0, "SL": 0}))
             x[fin] += 1
             r = cfg["objectif_r"] * x["TP"] - x["SL"]
-            if dire(f"{'✅ TP' if fin == 'TP' else '❌ SL'} touché : {p['sens']} {nom}\n{NOMS[p['type']]}\n"
-                    f"Bilan de ce signal : {x['TP']} gagnés, {x['SL']} perdus, {r:+.1f} fois la mise (sans frais)"):
-                bilans[p["type"]] = x
-                del ouverts[code]
-        # Un signal à la fois par marché, une seule fois par bougie ; marché fermé : rien.
-        if code in ouverts or b[-1][0] != derniere or vus.get(code) == derniere:
+            if not dire(f"{'✅ TP' if fin == 'TP' else '❌ SL'} touché : {p['sens']} {nom} ({u})\n{NOMS[p['type']]}\n"
+                        f"Bilan {u} : {x['TP']} gagnés, {x['SL']} perdus, {r:+.1f} fois la mise (sans frais)"):
+                continue
+            bilans[u] = x
+            del ouverts[cle]
+        if b[-1][0] != derniere:                # marché fermé, ou bougie pas encore publiée : on repassera
             continue
-        sig = [s for s in tous_les_signaux(b, cfg["sl_atr"], cfg["objectif_r"], cfg["types"], cfg["filtre"])
-               if s["index"] == len(b) - 1]
-        if sig:
-            s = {k: v for k, v in sig[0].items() if k != "index"}
-            if dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} (H1)\n{NOMS[s['type']]}\n"
-                    f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}\nTP : {prix(s['tp'])}"):
-                ouverts[code], vus[code] = s, derniere
-    log.info("passage : %d marchés lus sur %d, %d signaux suivis", lus, len(cfg["marches"]), len(ouverts))
-    return lus
+        if cle not in ouverts:                  # un signal à la fois par marché et par unité
+            sig = [s for s in tous_les_signaux(b, cfg["sl_atr"], cfg["objectif_r"], cfg["types"], cfg["filtre"])
+                   if s["index"] == len(b) - 1]
+            if sig:
+                s = {k: v for k, v in sig[0].items() if k != "index"}
+                if not dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} ({u})\n{NOMS[s['type']]}\n"
+                            f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}\nTP : {prix(s['tp'])}"):
+                    continue
+                ouverts[cle] = s
+        vus[cle] = derniere
+    log.info("passage : %d séries lues sur %d, %d signaux suivis", lus, len(afaire), len(ouverts))
+    return lus, len(afaire)
 
 
 def branche_telegram(cfg):
@@ -142,10 +157,10 @@ def main():
     etat = {} if args.once else lis(ETAT, {})
     while True:
         try:
-            lus = passage(cfg, etat, dire)
+            lus, voulus = passage(cfg, etat, dire)
             if not args.once:
                 ecris(ETAT, etat)
-            if args.passage and not lus:
+            if args.passage and voulus and not lus:
                 raise SystemExit("Aucun prix reçu de Deriv")
         except Exception:  # noqa: BLE001
             log.exception("erreur pendant le passage")
@@ -153,7 +168,7 @@ def main():
                 raise SystemExit(1)
         if args.once or args.passage:
             return
-        time.sleep(H1 - time.time() % H1 + 10)       # 10 s après chaque clôture H1
+        time.sleep(300 - time.time() % 300 + 10)     # toutes les 5 min, 10 s après la clôture des bougies
 
 
 if __name__ == "__main__":

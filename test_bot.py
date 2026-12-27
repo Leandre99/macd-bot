@@ -3,7 +3,9 @@ import random
 import unittest
 
 import bot
-from strategie import H1, TYPES, achats, ema, issue, miroir, tous_les_signaux
+from strategie import TYPES, UNITES, achats, ema, issue, miroir, tous_les_signaux
+
+H1 = UNITES["H1"]
 
 
 def marche(graine=11, n=6000):
@@ -76,22 +78,38 @@ class Tests(unittest.TestCase):
         self.assertEqual(issue(p, [(1, 10, 11, 9.5, 10)]), (None, None))
 
     def test_passage(self):
-        cfg = {**bot.DEFAUT, "marches": {"X": "X"}}
+        cfg = {**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}
         s = next(s for s in self.sig if s["index"] > 1000)
         i, etat, msgs = s["index"], {}, []
-        fen = lambda k: {"X": self.b[k - 999:k + 1]}
+        fen = lambda k: {("X", H1): self.b[k - 999:k + 1]}
         t = self.b[i][0] + H1 + 60
-        self.assertEqual(bot.passage(cfg, etat, lambda m: False, fen(i), t), 1)
-        self.assertEqual(etat["ouverts"], {})                    # envoi raté : sera retenté
-        for _ in range(3):                                       # plusieurs passages dans l'heure : un seul message
-            bot.passage(cfg, etat, lambda m: msgs.append(m) or True, fen(i), t)
+        envoie = lambda m: msgs.append(m) or True
+        self.assertEqual(bot.passage(cfg, etat, lambda m: False, fen(i), t), (1, 1))
+        self.assertEqual((etat["ouverts"], etat["vus"]), ({}, {}))   # envoi raté : sera retenté
+        bot.passage(cfg, etat, envoie, fen(i), t)
+        for _ in range(2):                                       # passages suivants dans l'heure : rien à relire
+            self.assertEqual(bot.passage(cfg, etat, envoie, fen(i), t), (0, 0))
         self.assertEqual(len(msgs), 1)
+        self.assertIn("(H1)", msgs[0])
         fin, j = issue(s, self.b)
-        bot.passage({**cfg, "types": []}, etat, lambda m: msgs.append(m) or True, fen(min(j, i + 900)), self.b[j][0] + H1 + 60)
+        bot.passage({**cfg, "types": []}, etat, envoie, fen(min(j, i + 900)), self.b[min(j, i + 900)][0] + H1 + 60)
         self.assertIn(fin + " touché", msgs[1])
-        self.assertEqual(etat["bilans"][s["type"]][fin], 1)
+        self.assertEqual(etat["bilans"]["H1"][fin], 1)
         vieux = {}                                               # marché fermé : pas de signal périmé
         bot.passage(cfg, vieux, lambda m: self.fail(m), fen(i), t + 5 * H1)
+        self.assertEqual(vieux["vus"], {})
+
+    def test_unites_independantes(self):
+        """À 12:00 les 4 unités sont lues, à 12:15 seulement M15 ; un signal par unité, chacun dans son message."""
+        cfg = {**bot.DEFAUT, "marches": {"X": "X"}}
+        i = next(s["index"] for s in self.sig if s["index"] > 1000)
+        t = 1_800_014_400 // 86400 * 86400 + 12 * 3600
+        data = {("X", g): [(t - g * (i + 1 - k), *self.b[k][1:]) for k in range(i - 999, i + 1)] for g in UNITES.values()}
+        etat, msgs = {}, []
+        self.assertEqual(bot.passage(cfg, etat, lambda m: msgs.append(m) or True, data, t + 60), (4, 4))
+        self.assertEqual([next(u for u in UNITES if f"({u})" in m) for m in msgs], list(UNITES))
+        self.assertEqual(len(etat["ouverts"]), 4)
+        self.assertEqual(bot.passage(cfg, etat, lambda m: True, {}, t + 16 * 60), (0, 1))
 
 
 if __name__ == "__main__":

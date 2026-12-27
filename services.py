@@ -27,10 +27,10 @@ async def _demande(ws, code, unite, fin, nombre):
     raise ValueError("Deriv limite les demandes")
 
 
-async def _bougies(codes, unite, nombre):
+async def _bougies(demandes, nombre):
     out = {}
     async with websockets.connect(WS_URL, open_timeout=20, close_timeout=5, max_size=2 ** 24) as ws:
-        for code in codes:
+        for code, unite in demandes:
             fin, recu = int(time.time()), {}
             try:
                 while len(recu) < nombre:
@@ -40,19 +40,19 @@ async def _bougies(codes, unite, nombre):
                     recu.update({x[0]: x for x in page})
                     fin = page[0][0] - 1
             except ValueError as e:
-                log.warning("%s : %s", code, e)
+                log.warning("%s (%d s) : %s", code, unite, e)
             if nombre > 2000:
                 log.info("%s : %d bougies reçues", code, len(recu))
             maintenant = time.time()
-            out[code] = [recu[t] for t in sorted(recu) if t + unite <= maintenant][-nombre:]
+            out[code, unite] = [recu[t] for t in sorted(recu) if t + unite <= maintenant][-nombre:]
     return out
 
 
-def bougies(codes, unite, nombre):
-    """{code: bougies terminées}. Un nouvel essai après 20 s si Deriv ne répond pas."""
+def bougies(demandes, nombre):
+    """demandes = [(code, secondes)] -> {(code, secondes): bougies terminées}. Un nouvel essai après 20 s si Deriv ne répond pas."""
     for essai in range(2):
         try:
-            return asyncio.run(_bougies(list(codes), unite, nombre))
+            return asyncio.run(_bougies(list(demandes), nombre))
         except (websockets.exceptions.WebSocketException, OSError, asyncio.TimeoutError) as e:
             log.warning("Deriv injoignable : %s", e)
             if essai == 0:
