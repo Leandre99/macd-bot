@@ -26,7 +26,8 @@ Pour une vente, la bleue est sous l'orange et les deux sont sous 0. Il faut en p
 - cassure : pas de filtre, car la moyenne 200 tourne toujours après la cassure.
 
 - **SL** : 4 ATR (4 fois la taille moyenne d'une bougie).
-- **TP** : 2 fois la distance du SL.
+- **Sortie** : pas de TP dans les messages. Couper soi-même quand la bleue repasse sous l'orange (achat) ou au-dessus
+  (vente), bougie fermée.
 - Chaque signal est envoyé, même si un trade précédent est encore ouvert sur ce marché : à toi de choisir.
 
 ## Ce que disent les tests
@@ -43,6 +44,9 @@ par trade. Il faut 33,3 % de gagnants pour être à zéro avant le spread.
 
 En prenant **tous** les signaux, même ceux qui se chevauchent : M15 -0,016 R, M30 -0,013 R, H1 -0,007 R, H4 +0,057 R
 (±0,053), et environ 45 signaux par jour, dont 25 en M15.
+
+Ces chiffres utilisent un TP à 2 fois le SL. Avec la sortie au croisement (tous les signaux, SL gardé) : M15 -0,014 R,
+M30 -0,010 R, H1 -0,002 R (±0,010), H4 +0,023 R (±0,021) ; environ 1 trade sur 3 gagnant, durée moyenne 9 à 10 bougies.
 
 Le BTC/USD a été ajouté ensuite, avec trop peu de trades pour conclure (H1 : 46 trades en 11 mois).
 
@@ -96,7 +100,7 @@ sur GitHub en même temps, sinon tu reçois tout en double.
 | `types` | signaux actifs : `elan`, `cassure`, `rebond` |
 | `filtre` | `true` : écarte les signaux bizarres ; `false` : les envoie tous |
 | `sl_atr` | distance du SL, en ATR (4) |
-| `objectif_r` | TP = N fois la distance du SL (2) |
+| `objectif_r` | TP utilisé par `backtest.py` : N fois la distance du SL (2) |
 
 `config.json` n'est pas envoyé sur GitHub : pour changer un réglage là-bas, modifie `DEFAUT` dans `bot.py`.
 

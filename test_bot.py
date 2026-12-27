@@ -102,6 +102,8 @@ class Tests(unittest.TestCase):
             self.assertEqual(bot.passage(cfg, etat, envoie, fen(i), t), (0, 0))
         self.assertEqual(len(msgs), 1)
         self.assertIn("(H1)", msgs[0])
+        self.assertIn("SL :", msgs[0])
+        self.assertNotIn("TP", msgs[0])
         vieux = {}                                               # marché fermé : pas de signal périmé
         bot.passage(cfg, vieux, lambda m: self.fail(m), fen(i), t + 5 * H1)
         self.assertEqual(vieux["vus"], {})

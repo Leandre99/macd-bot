@@ -35,7 +35,7 @@ DEFAUT = {
     "types": list(TYPES),       # signaux actifs : elan, cassure, rebond
     "filtre": True,             # écarte les signaux bizarres (moyenne 200 à plat ou traversée sans arrêt)
     "sl_atr": 4.0,              # SL à 4 fois la taille moyenne d'une bougie
-    "objectif_r": 2.0,          # TP à 2 fois la distance du SL
+    "objectif_r": 2.0,          # TP du backtest seulement (2 fois le SL) : les messages n'en donnent pas
     "telegram_token": "", "telegram_chat_id": "",
 }
 
@@ -94,7 +94,7 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
         if sig:
             s = sig[0]
             if not dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} ({u})\n{NOMS[s['type']]}\n"
-                        f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}\nTP : {prix(s['tp'])}"):
+                        f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}"):
                 continue
             envoyes += 1
         vus[cle] = derniere
