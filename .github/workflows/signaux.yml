@@ -38,7 +38,7 @@ jobs:
         if: ${{ inputs.essai }}
         run: python bot.py --test
 
-      - name: Mémoire du bot (signaux suivis et bilans)
+      - name: Mémoire du bot (bougies déjà traitées)
         if: ${{ !inputs.essai }}
         uses: actions/cache/restore@v4
         with:

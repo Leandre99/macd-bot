@@ -48,16 +48,23 @@ class Tests(unittest.TestCase):
                 j = next(k for k in range(i, i - 3, -1) if c[k - 1] <= moy(k - 1))
                 self.assertTrue(all(c[k] <= moy(k) for k in range(j - 10, j)))
 
-    def test_filtre(self):
-        """Chaque signal gardé respecte le filtre, chaque signal écarté ne le respecte pas."""
-        c = [x[4] for x in self.b]
-        moy = {i: sum(c[i - 199:i + 1]) / 200 for i in range(199, len(c))}
-        gardes = {x[0] for x in achats(self.b)}
-        tous = {x[0] for x in achats(self.b, filtre=False)}
-        self.assertTrue(gardes < tous)
-        for i in tous:
-            traverse = sum((c[k] > moy[k]) != (c[k - 1] > moy[k - 1]) for k in range(i - 99, i + 1))
-            self.assertEqual(i in gardes, moy[i] > moy[i - 24] and traverse <= 4)
+    def test_filtre_et_rebond(self):
+        """Élan et rebond : moyenne 200 dans le bon sens. Élan : 4 traversées au plus. Rebond : moyenne touchée."""
+        b = marche(5, 40000)
+        c = [x[4] for x in b]
+        somme, moy = 0.0, []
+        for i, v in enumerate(c):
+            somme += v - (c[i - 200] if i >= 200 else 0)
+            moy.append(somme / 200)
+        for i, t, a in achats(b):
+            if t != "cassure":
+                self.assertGreater(moy[i], moy[i - 24])
+            if t == "elan":
+                self.assertLessEqual(sum((c[k] > moy[k]) != (c[k - 1] > moy[k - 1]) for k in range(i - 99, i + 1)), 4)
+            if t == "rebond":
+                self.assertTrue(any(b[k][3] <= moy[k] + 0.5 * a for k in range(i - 11, i + 1)))
+                self.assertGreaterEqual(sum(c[k] > moy[k] for k in range(i - 40, i)), 30)
+        self.assertLess(len(achats(b)), len(achats(b, filtre=False)))
 
     def test_niveau_zero(self):
         """Achat : bleue au-dessus de l'orange, les deux au-dessus de zéro. Vente : l'inverse exact."""
@@ -67,14 +74,6 @@ class Tests(unittest.TestCase):
         for q in self.sig:
             i = q["index"]
             self.assertTrue(m[i] > s[i] > 0 if q["sens"] == "ACHAT" else m[i] < s[i] < 0)
-
-    def test_ancien_signal_suivi(self):
-        """Un signal « creux » envoyé avant le changement de règle est suivi jusqu'à sa fin."""
-        etat = {"ouverts": {"X|H1": {"sens": "ACHAT", "type": "creux", "epoch": 0, "prix": 10, "sl": 5, "tp": 12}}}
-        msgs = []
-        bot.passage({**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"], "prevenir_fin": True}, etat, lambda m: msgs.append(m) or True,
-                    {("X", H1): [(H1, 10, 13, 9, 11)]}, 2 * H1 + 60)
-        self.assertIn("TP touché", msgs[0])
 
     def test_direct_egal_backtest(self):
         """Avec 1000 bougies et sans voir la suite, le direct retrouve les signaux du backtest."""
@@ -97,19 +96,24 @@ class Tests(unittest.TestCase):
         t = self.b[i][0] + H1 + 60
         envoie = lambda m: msgs.append(m) or True
         self.assertEqual(bot.passage(cfg, etat, lambda m: False, fen(i), t), (1, 1))
-        self.assertEqual((etat["ouverts"], etat["vus"]), ({}, {}))   # envoi raté : sera retenté
+        self.assertEqual(etat["vus"], {})   # envoi raté : sera retenté
         bot.passage(cfg, etat, envoie, fen(i), t)
         for _ in range(2):                                       # passages suivants dans l'heure : rien à relire
             self.assertEqual(bot.passage(cfg, etat, envoie, fen(i), t), (0, 0))
         self.assertEqual(len(msgs), 1)
         self.assertIn("(H1)", msgs[0])
-        fin, j = issue(s, self.b)
-        bot.passage({**cfg, "types": []}, etat, envoie, fen(min(j, i + 900)), self.b[min(j, i + 900)][0] + H1 + 60)
-        self.assertEqual(len(msgs), 1)                           # TP ou SL touché : compté, mais aucun message
-        self.assertEqual(etat["bilans"]["H1"][fin], 1)
         vieux = {}                                               # marché fermé : pas de signal périmé
         bot.passage(cfg, vieux, lambda m: self.fail(m), fen(i), t + 5 * H1)
         self.assertEqual(vieux["vus"], {})
+
+    def test_tous_les_signaux_sont_envoyes(self):
+        """Bougie après bougie, le bot envoie chaque signal, même si le précédent est encore en cours."""
+        cfg, etat, msgs = {**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}, {}, []
+        for i in range(1000, 1600):
+            bot.passage(cfg, etat, lambda m: msgs.append(m) or True, {("X", H1): self.b[i - 999:i + 1]}, self.b[i][0] + H1 + 60)
+        voulu = [s for s in self.sig if 1000 <= s["index"] < 1600]
+        self.assertGreater(len(voulu), 3)
+        self.assertEqual([m.split()[1] for m in msgs], [s["sens"] for s in voulu])
 
     def test_unites_independantes(self):
         """À 12:00 les 4 unités sont lues, à 12:15 seulement M15 ; un signal par unité, chacun dans son message."""
@@ -120,7 +124,6 @@ class Tests(unittest.TestCase):
         etat, msgs = {}, []
         self.assertEqual(bot.passage(cfg, etat, lambda m: msgs.append(m) or True, data, t + 60), (4, 4))
         self.assertEqual([next(u for u in UNITES if f"({u})" in m) for m in msgs], list(UNITES))
-        self.assertEqual(len(etat["ouverts"]), 4)
         self.assertEqual(bot.passage(cfg, etat, lambda m: True, {}, t + 16 * 60), (0, 1))
 
     def test_coupure_deriv(self):

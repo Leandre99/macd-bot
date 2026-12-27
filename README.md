@@ -18,37 +18,40 @@ Pour une vente, la bleue est sous l'orange et les deux sont sous 0. Il faut en p
 |---|---|
 | **Élan** | La bleue vient de repasser au-dessus de l'orange |
 | **Cassure** | Le prix, resté 10 bougies sous la moyenne 200, vient de clôturer au-dessus (3 bougies au plus) |
-| **Rebond** | Le prix, resté 20 bougies au-dessus de la moyenne 200, est venu la toucher, puis la bleue repasse au-dessus de l'orange |
+| **Rebond** | Le prix, presque toujours au-dessus de la moyenne 200 (30 des 40 dernières bougies), l'a touchée il y a 12 bougies au plus, et le MACD vient de se mettre d'accord |
 
-**Filtre contre les signaux bizarres.** Un achat n'est envoyé que si :
-- la ligne bleue est au-dessus de l'orange (MACD et prix d'accord) ;
-- la moyenne 200 monte (plus haute qu'il y a 24 bougies) ;
-- le prix ne l'a pas traversée plus de 4 fois en 100 bougies (sinon le marché n'a pas de direction).
+**Filtre contre les signaux bizarres :**
+- élan et rebond : la moyenne 200 monte (plus haute qu'il y a 24 bougies) ;
+- élan : le prix ne l'a pas traversée plus de 4 fois en 100 bougies (sinon le marché n'a pas de direction) ;
+- cassure : pas de filtre, car la moyenne 200 tourne toujours après la cassure.
 
 - **SL** : 4 ATR (4 fois la taille moyenne d'une bougie).
 - **TP** : 2 fois la distance du SL.
-- Un seul signal suivi à la fois par marché et par unité. Tant que son TP ou son SL n'est pas touché, le
-  bot n'en envoie pas d'autre sur ce marché et cette unité. Il n'envoie pas de message quand il est touché.
+- Chaque signal est envoyé, même si un trade précédent est encore ouvert sur ce marché : à toi de choisir.
 
 ## Ce que disent les tests
 
-Prix de MetaTrader (Deriv), or depuis 2011 et 9 indices Volatility, spread compris, avec le filtre. R = montant risqué
+Prix de MetaTrader (Deriv), or depuis 2011 et 9 indices Volatility, spread compris, avec le filtre et une position à la fois par marché. R = montant risqué
 par trade. Il faut 33,3 % de gagnants pour être à zéro avant le spread.
 
 | Unité | Trades | Gagnants | Moyenne par trade | Signaux par jour (13 marchés) |
 |---|---|---|---|---|
-| M15 | 10 018 | 33,3 % | -0,016 R (±0,028) | 5 à 6 |
-| M30 | 5 027 | 34,0 % | +0,009 R (±0,039) | 3 |
-| H1 | 2 559 | 33,8 % | +0,005 R (±0,055) | 1 à 2 |
-| **H4** | **623** | **36,4 %** | **+0,089 R** (±0,113) | 1 tous les 3 jours |
+| M15 | 15 979 | 33,3 % | -0,017 R (±0,022) | 9 |
+| M30 | 8 037 | 32,8 % | -0,026 R (±0,031) | 4 à 5 |
+| H1 | 4 027 | 34,0 % | +0,013 R (±0,044) | 2 à 3 |
+| **H4** | **999** | **37,5 %** | **+0,122 R** (±0,090) | 1 tous les 2 jours |
+
+En prenant **tous** les signaux, même ceux qui se chevauchent : M15 -0,016 R, M30 -0,013 R, H1 -0,007 R, H4 +0,057 R
+(±0,053), et environ 45 signaux par jour, dont 25 en M15.
 
 Le BTC/USD a été ajouté ensuite, avec trop peu de trades pour conclure (H1 : 46 trades en 11 mois).
 
-Aucune unité n'est prouvée gagnante ; H4 est la plus prometteuse. L'ancienne règle (croisement du côté opposé de 0)
+H4 est la plus prometteuse, mais surtout sur la 1re moitié du passé (+0,227 R, puis +0,023 R) et après plusieurs essais
+de règles : ce n'est pas une preuve. L'ancienne règle (croisement du côté opposé de 0)
 donnait +0,058 R en H1 et +0,012 R en H4.
 
 **À lire avant de trader :**
-- L'avantage **n'est pas prouvé** : la marge d'erreur est plus grande que le gain sur toutes les unités.
+- L'avantage **n'est pas prouvé** : la marge d'erreur est plus grande que le gain, sauf en H4 où plusieurs règles ont été essayées.
 - Le SL et le TP ont été choisis parmi 30 placements, le filtre parmi 7 : le vrai résultat peut être moins bon.
 - Les **frais de nuit ne sont pas comptés**, alors que les positions peuvent durer plusieurs jours.
 - Environ 2 trades sur 3 sont perdants, avec de longues séries de pertes. **À utiliser en démo d'abord.** Ceci n'est pas un conseil financier.
@@ -92,7 +95,6 @@ sur GitHub en même temps, sinon tu reçois tout en double.
 | `unites` | unités surveillées : `M15`, `M30`, `H1`, `H4` |
 | `types` | signaux actifs : `elan`, `cassure`, `rebond` |
 | `filtre` | `true` : écarte les signaux bizarres ; `false` : les envoie tous |
-| `prevenir_fin` | `true` : un message aussi quand le TP ou le SL est touché, avec le bilan (`false`) |
 | `sl_atr` | distance du SL, en ATR (4) |
 | `objectif_r` | TP = N fois la distance du SL (2) |
 

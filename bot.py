@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from services import bougies, envoie, log, telegram
-from strategie import NOMS, TYPES, UNITES, issue, tous_les_signaux
+from strategie import NOMS, TYPES, UNITES, tous_les_signaux
 
 ICI = Path(__file__).parent
 CONFIG, ETAT = ICI / "config.json", ICI / "etat.json"
@@ -36,7 +36,6 @@ DEFAUT = {
     "filtre": True,             # écarte les signaux bizarres (moyenne 200 à plat ou traversée sans arrêt)
     "sl_atr": 4.0,              # SL à 4 fois la taille moyenne d'une bougie
     "objectif_r": 2.0,          # TP à 2 fois la distance du SL
-    "prevenir_fin": False,      # True : un message aussi quand le TP ou le SL est touché
     "telegram_token": "", "telegram_chat_id": "",
 }
 
@@ -72,7 +71,9 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
     dire(texte) envoie le message et renvoie True s'il est parti ; sinon tout est retenté au passage suivant.
     """
     maintenant = maintenant or time.time()
-    ouverts, bilans, vus = (etat.setdefault(k, {}) for k in ("ouverts", "bilans", "vus"))
+    vus = etat.setdefault("vus", {})            # dernière bougie traitée, par marché et par unité
+    for ancien in ("ouverts", "bilans"):        # mémoire des anciennes versions
+        etat.pop(ancien, None)
     afaire = []
     for u in cfg["unites"]:
         g = UNITES[u]
@@ -80,39 +81,24 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
         afaire += [(nom, code, u, g, derniere) for nom, code in cfg["marches"].items() if vus.get(f"{code}|{u}") != derniere]
     if data is None:
         data = bougies([(code, g) for _, code, _, g, _ in afaire], NB_BOUGIES) if afaire else {}
-    lus = 0
+    lus = envoyes = 0
     for nom, code, u, g, derniere in afaire:
         b, cle = data.get((code, g)), f"{code}|{u}"
         if not b:
             continue
         lus += 1
-        p = ouverts.get(cle)
-        fin = issue(p, b)[0] if p else None
-        if fin:
-            x = dict(bilans.get(u, {"TP": 0, "SL": 0}))
-            x[fin] += 1
-            r = cfg["objectif_r"] * x["TP"] - x["SL"]
-            texte = (f"{'✅ TP' if fin == 'TP' else '❌ SL'} touché : {p['sens']} {nom} ({u})\n{NOMS[p['type']]}\n"
-                        f"Bilan {u} : {x['TP']} gagnés, {x['SL']} perdus, {r:+.1f} fois la mise (sans frais)")
-            if not cfg["prevenir_fin"]:
-                log.info(texte.replace("\n", " | "))
-            elif not dire(texte):
-                continue
-            bilans[u] = x
-            del ouverts[cle]
         if b[-1][0] != derniere:                # marché fermé, ou bougie pas encore publiée : on repassera
             continue
-        if cle not in ouverts:                  # un signal à la fois par marché et par unité
-            sig = [s for s in tous_les_signaux(b, cfg["sl_atr"], cfg["objectif_r"], cfg["types"], cfg["filtre"])
-                   if s["index"] == len(b) - 1]
-            if sig:
-                s = {k: v for k, v in sig[0].items() if k != "index"}
-                if not dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} ({u})\n{NOMS[s['type']]}\n"
-                            f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}\nTP : {prix(s['tp'])}"):
-                    continue
-                ouverts[cle] = s
+        sig = [s for s in tous_les_signaux(b, cfg["sl_atr"], cfg["objectif_r"], cfg["types"], cfg["filtre"])
+               if s["index"] == len(b) - 1]
+        if sig:
+            s = sig[0]
+            if not dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} ({u})\n{NOMS[s['type']]}\n"
+                        f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}\nTP : {prix(s['tp'])}"):
+                continue
+            envoyes += 1
         vus[cle] = derniere
-    log.info("passage : %d séries lues sur %d, %d signaux suivis", lus, len(afaire), len(ouverts))
+    log.info("passage : %d séries lues sur %d, %d signaux", lus, len(afaire), envoyes)
     return lus, len(afaire)
 
 
