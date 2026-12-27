@@ -9,9 +9,8 @@ Telegram en est reprise.
 ## La stratégie
 
 « Ligne bleue » = MACD (12, 26), « ligne orange » = signal (9), « moyenne 200 » = moyenne simple des 200 dernières
-clôtures. À chaque passage, le bot analyse tous les marchés et toutes les unités : la dernière bougie
-fermée et la bougie en cours. Un signal vu en cours de bougie porte la mention ⏳ : il peut disparaître à la fermeture (29 sur
-101 dans un test en H1). Les chiffres plus bas ne comptent que des bougies fermées. Pour une **vente**, tout est inversé.
+clôtures. À chaque passage, le bot relit tous les marchés et toutes les unités, mais il n'envoie un
+signal que lorsque la bougie est fermée et que toutes les conditions sont confirmées. Pour une **vente**, tout est inversé.
 
 **Règle du niveau 0 :** pour un achat, la bleue est au-dessus de l'orange **et les deux lignes sont au-dessus de 0**.
 Pour une vente, la bleue est sous l'orange et les deux sont sous 0. Il faut en plus un de ces cas :
