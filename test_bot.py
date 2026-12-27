@@ -5,7 +5,7 @@ from unittest import mock
 
 import bot
 import services
-from strategie import TYPES, UNITES, achats, ema, issue, miroir, sortie, tous_les_signaux
+from strategie import TYPES, UNITES, achats, ema, issue, miroir, tous_les_signaux
 
 H1 = UNITES["H1"]
 
@@ -93,76 +93,40 @@ class Tests(unittest.TestCase):
         s = next(s for s in self.sig if s["index"] > 1000)
         i, etat, msgs = s["index"], {}, []
         fen = lambda k: {("X", H1): self.b[k - 999:k + 1]}
-        envoie = lambda m, r=None: msgs.append(m) or len(msgs)
+        envoie = lambda m: msgs.append(m) or len(msgs)
         encours, ferme = self.b[i][0] + H1 - 60, self.b[i][0] + H1 + 60
-        self.assertEqual(bot.passage(cfg, etat, lambda m, r=None: False, fen(i), ferme), (1, 1))
+        self.assertEqual(bot.passage(cfg, etat, lambda m: False, fen(i), ferme), (1, 1))
         self.assertEqual(etat["envoyes"], {"X|H1": []})          # envoi raté : sera retenté
-        bot.passage(cfg, etat, lambda m, r=None: self.fail(m), fen(i), encours)          # bougie pas fermée : rien
+        bot.passage(cfg, etat, lambda m: self.fail(m), fen(i), encours)          # bougie pas fermée : rien
         for t in (ferme, ferme + 300, ferme + 600):              # tout est relu, mais un seul message
             self.assertEqual(bot.passage(cfg, etat, envoie, fen(i), t), (1, 1))
         self.assertEqual(len(msgs), 1)
         self.assertIn("(H1)", msgs[0])
         self.assertIn("SL :", msgs[0])
         self.assertNotIn("TP", msgs[0])
-        bot.passage(cfg, {}, lambda m, r=None: self.fail(m), fen(i), ferme + 5 * H1)     # marché fermé : rien
+        bot.passage(cfg, {}, lambda m: self.fail(m), fen(i), ferme + 5 * H1)     # marché fermé : rien
 
     def test_tous_les_signaux_sont_envoyes(self):
         """Bougie après bougie, le bot envoie chaque signal, même si le précédent est encore en cours."""
         cfg, etat, msgs = {**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}, {}, []
         for i in range(1000, 1600):
-            bot.passage(cfg, etat, lambda m, r=None: msgs.append(m) or len(msgs), {("X", H1): self.b[i - 999:i + 1]}, self.b[i][0] + H1 + 60)
+            bot.passage(cfg, etat, lambda m: msgs.append(m) or len(msgs), {("X", H1): self.b[i - 999:i + 1]}, self.b[i][0] + H1 + 60)
         voulu = [s for s in self.sig if 1000 <= s["index"] < 1600]
         self.assertGreater(len(voulu), 3)
-        self.assertEqual([m.split()[1] for m in msgs if "COUPE" not in m], [s["sens"] for s in voulu])
+        self.assertEqual([m.split()[1] for m in msgs], [s["sens"] for s in voulu])
 
-    def test_coupe_en_reponse(self):
-        """Chaque « coupe » répond au bon signal, au croisement inverse ; rien si le SL a été touché avant."""
-        cfg, etat, envois = {**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}, {}, []
-        panne = [True]
-
-        def dire(m, r=None):
-            if "COUPE" in m and panne.pop() if panne else False:     # le premier « coupe » échoue une fois
-                return False
-            envois.append((m, r))
-            return len(envois)
-        for i in range(1000, 1900):
-            for _ in range(2):
-                bot.passage(cfg, etat, dire, {("X", H1): self.b[i - 999:i + 1]}, self.b[i][0] + H1 + 60)
-        coupes = {r: m for m, r in envois if "COUPE" in m}
-        self.assertEqual(len(coupes), sum("COUPE" in m for m, _ in envois))      # jamais deux fois
-        signaux = [s for s in self.sig if 1000 <= s["index"] < 1800]
-        numeros = [n for n, (m, _) in enumerate(envois, 1) if "COUPE" not in m]
-        fins = {}
-        for s, n in zip(signaux, numeros):
-            fins[n] = sortie(s, self.b)
-            self.assertEqual(n in coupes, fins[n] == "COUPE")
-            if n in coupes:
-                self.assertIn(bot.prix(s["prix"]), coupes[n])
-        self.assertIn("COUPE", fins.values())
-
-    def test_sl_touche_silence(self):
-        v = {"sens": "VENTE", "epoch": 0, "prix": 10, "sl": 15, "message": 7}
-        for haut, voulu in ((16, 0), (14, 1)):
-            b = [(k * H1, 10, 11, 9, 10) for k in range(5)] + [(5 * H1, 10, haut, 10, 13)]
-            self.assertEqual(sortie(v, b), "COUPE" if voulu else "SL")
-            recus, etat = [], {"suivis": {"X|H1": [v]}}
-            bot.passage({**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}, etat,
-                        lambda m, r=None: recus.append(r) or 1, {("X", H1): b}, 6 * H1 + 60)
-            self.assertEqual((recus, etat["suivis"]["X|H1"]), ([7] * voulu, []))
-
-    def test_changement_de_version(self):
-        """Mémoire d'une ancienne version (signal suivi en double, sans « envoyes ») : rien n'est renvoyé, un seul COUPE."""
-        i = next(s["index"] for s in self.sig if s["index"] > 1000)
-        s = next(s for s in self.sig if s["index"] == i)
-        p = {k: s[k] for k in ("sens", "epoch", "prix", "sl")}
-        etat, msgs = {"vus": {"X|H1": 1}, "suivis": {"X|H1": [{**p, "message": 1}, {**p, "message": 2}]}}, []
-        cfg = {**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"], "types": []}
-        for c in ({**cfg, "types": list(TYPES)}, cfg):
-            bot.passage(c, etat, lambda m, r=None: msgs.append(m) or 3, {("X", H1): self.b[i - 999:i + 1]}, s["epoch"] + H1 + 60)
-        self.assertEqual(msgs, [])
-        for k in range(i + 1, i + 300):
-            bot.passage(cfg, etat, lambda m, r=None: msgs.append(m) or 3, {("X", H1): self.b[k - 999:k + 1]}, self.b[k][0] + H1 + 60)
-        self.assertEqual(len(msgs), int(sortie(s, self.b) == "COUPE"))
+    def test_jamais_de_message_de_sortie(self):
+        """Même avec la mémoire de l'ancienne version, le bot n'envoie que des signaux et n'en renvoie aucun."""
+        s = next(s for s in self.sig if s["index"] > 1000)
+        i, msgs = s["index"], []
+        p = {k: s[k] for k in ("sens", "epoch", "prix", "sl")} | {"message": 1}
+        etat = {"envoyes": {"X|H1": [[s["epoch"], s["sens"]]]}, "suivis": {"X|H1": [p]}}
+        cfg = {**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}
+        for k in range(i, i + 300):
+            bot.passage(cfg, etat, lambda m: msgs.append(m) or True, {("X", H1): self.b[k - 999:k + 1]}, self.b[k][0] + H1 + 60)
+        self.assertEqual(len(msgs), sum(i < x["index"] < i + 300 for x in self.sig))
+        self.assertTrue(all(m[0] in "🟢🔴" for m in msgs))
+        self.assertNotIn("suivis", etat)
 
     def test_unites_independantes(self):
         """Les 4 unités sont lues à chaque passage ; un signal par unité, chacun dans son message."""
@@ -171,9 +135,9 @@ class Tests(unittest.TestCase):
         t = 1_800_014_400 // 86400 * 86400 + 12 * 3600
         data = {("X", g): [(t - g * (i + 1 - k), *self.b[k][1:]) for k in range(i - 999, i + 1)] for g in UNITES.values()}
         etat, msgs = {}, []
-        self.assertEqual(bot.passage(cfg, etat, lambda m, r=None: msgs.append(m) or len(msgs), data, t + 60), (4, 4))
+        self.assertEqual(bot.passage(cfg, etat, lambda m: msgs.append(m) or len(msgs), data, t + 60), (4, 4))
         self.assertEqual([next(u for u in UNITES if f"({u})" in m) for m in msgs], list(UNITES))
-        self.assertEqual(bot.passage(cfg, etat, lambda m, r=None: self.fail(m), data, t + 120), (4, 4))
+        self.assertEqual(bot.passage(cfg, etat, lambda m: self.fail(m), data, t + 120), (4, 4))
 
     def test_coupure_deriv(self):
         """Deriv coupe au milieu : ce qui est reçu est gardé, seul le reste est redemandé."""

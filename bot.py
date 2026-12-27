@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from services import bougies, envoie, log, telegram
-from strategie import NOMS, TYPES, UNITES, sortie, tous_les_signaux
+from strategie import NOMS, TYPES, UNITES, tous_les_signaux
 
 ICI = Path(__file__).parent
 CONFIG, ETAT = ICI / "config.json", ICI / "etat.json"
@@ -70,13 +70,13 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
 
     Seules les bougies FERMÉES comptent : un signal n'est envoyé que quand toutes les conditions sont confirmées.
 
-    dire(texte, reponse) envoie le message et renvoie son numéro ; False = échec, retenté au passage suivant.
+    dire(texte) envoie le message ; False = échec, retenté au passage suivant.
     Un même signal (marché, unité, bougie, sens) n'est envoyé qu'une fois.
     """
     maintenant = maintenant or time.time()
     envoyes = etat.setdefault("envoyes", {})    # signaux déjà envoyés pour les dernières bougies
-    suivis = etat.setdefault("suivis", {})      # signaux envoyés dont il faut encore annoncer la sortie
-    etat.pop("vus", None)                       # mémoire de l'ancienne version
+    for ancien in ("vus", "suivis"):            # mémoire des anciennes versions
+        etat.pop(ancien, None)
     afaire = [(nom, code, u) for u in cfg["unites"] for nom, code in cfg["marches"].items()]
     if data is None:
         data = bougies([(code, UNITES[u]) for _, code, u in afaire], NB_BOUGIES)
@@ -87,32 +87,14 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
         if not b:
             continue
         lus += 1
-        reste = []
-        uniques = {(p["epoch"], p["sens"]): p for p in suivis.get(cle, [])}      # jamais deux « coupe » pour un signal
-        for p in uniques.values():
-            fin = sortie(p, b)
-            if fin == "COUPE":
-                gain = (b[-1][4] - p["prix"]) * (1 if p["sens"] == "ACHAT" else -1)
-                if dire(f"✂️ COUPE {'ton achat' if p['sens'] == 'ACHAT' else 'ta vente'} {nom} ({u})\n"
-                        f"Entrée : {prix(p['prix'])}\nPrix actuel : {prix(b[-1][4])} ({'en gain' if gain > 0 else 'en perte'})",
-                        p["message"]):
-                    continue
-            elif fin == "SL":                   # SL touché : le trade est déjà fermé, aucun message
-                log.info("SL touché : %s %s", p["sens"], cle)
-                continue
-            reste.append(p)
-        suivis[cle] = reste
-        deja = [x for x in envoyes.get(cle, []) if x[0] >= maintenant - 3 * g] + [list(k) for k in uniques]
-        deja = [x for k, x in enumerate(deja) if x not in deja[:k]]
+        deja = [x for x in envoyes.get(cle, []) if x[0] >= maintenant - 3 * g]
         if b[-1][0] + 2 * g > maintenant:       # sinon : marché fermé, la dernière bougie est trop vieille
             for s in tous_les_signaux(b, cfg["sl_atr"], cfg["objectif_r"], cfg["types"], cfg["filtre"]):
                 if s["index"] != len(b) - 1 or [s["epoch"], s["sens"]] in deja:
                     continue
-                numero = dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} ({u})\n{NOMS[s['type']]}\n"
-                              f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}")
-                if numero:
+                if dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} ({u})\n{NOMS[s['type']]}\n"
+                        f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}"):
                     deja.append([s["epoch"], s["sens"]])
-                    suivis[cle].append({k: s[k] for k in ("sens", "epoch", "prix", "sl")} | {"message": numero})
                     nouveaux += 1
         envoyes[cle] = deja
     log.info("passage : %d séries lues sur %d, %d signaux", lus, len(afaire), nouveaux)
@@ -158,9 +140,9 @@ def main():
             raise SystemExit("ÉCHEC de l'envoi")
         return print("Message d'essai envoyé.")
 
-    def dire(texte, reponse=None):
+    def dire(texte):
         log.info(texte.replace("\n", " | "))
-        return True if args.sans_notif else envoie(cfg, texte, reponse)
+        return True if args.sans_notif else envoie(cfg, texte)
     etat = {} if args.once else lis(ETAT, {})
     while True:
         try:

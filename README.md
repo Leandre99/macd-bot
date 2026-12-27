@@ -27,8 +27,7 @@ Pour une vente, la bleue est sous l'orange et les deux sont sous 0. Il faut en p
 - cassure : pas de filtre, car la moyenne 200 tourne toujours après la cassure.
 
 - **SL** : 4 ATR (4 fois la taille moyenne d'une bougie).
-- **Sortie** : pas de TP. Quand la bleue repasse sous l'orange (achat) ou au-dessus (vente), bougie fermée, le bot envoie
-  « COUPE » en réponse au message du signal. Si le SL a été touché avant, il n'envoie rien.
+- **Sortie** : pas de TP, et le bot n'annonce pas la sortie. À toi de couper quand la bleue repasse de l'autre côté de l'orange.
 - Chaque signal est envoyé, même si un trade précédent est encore ouvert sur ce marché : à toi de choisir.
 
 ## Ce que disent les tests

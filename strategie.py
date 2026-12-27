@@ -111,18 +111,3 @@ def issue(pos, b):
         if (h >= pos["tp"]) if v > 0 else (l <= pos["tp"]):
             return "TP", i
     return None, None
-
-
-def sortie(pos, b):
-    """Fin d'un signal suivi : 'SL' si le stop a été touché, 'COUPE' si la bleue est repassée de l'autre côté de
-    l'orange à la clôture, None s'il est toujours en cours. SL et croisement dans la même bougie = SL."""
-    v = 1 if pos["sens"] == "ACHAT" else -1
-    c = [x[4] for x in b]
-    m = [p - q for p, q in zip(ema(c, 12), ema(c, 26))]
-    s = ema(m, 9)
-    for i, (t, _, h, l, _) in enumerate(b):
-        if t > pos["epoch"] and ((l <= pos["sl"]) if v > 0 else (h >= pos["sl"])):
-            return "SL"
-        if t >= pos["epoch"] and v * (m[i] - s[i]) < 0:     # >= : signal parti en cours de bougie, annulé à sa clôture
-            return "COUPE"
-    return None
