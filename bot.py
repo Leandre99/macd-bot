@@ -66,31 +66,29 @@ def prix(x):
 
 
 def passage(cfg, etat, dire, data=None, maintenant=None):
-    """Un passage. Ne lit que les bougies fermées depuis le passage d'avant ; renvoie (lues, demandées).
+    """Un passage : analyse TOUS les marchés et toutes les unités, bougie en cours comprise. Renvoie (lues, demandées).
 
     dire(texte, reponse) envoie le message et renvoie son numéro ; False = échec, retenté au passage suivant.
+    Un même signal (marché, unité, bougie, sens) n'est envoyé qu'une fois.
     """
     maintenant = maintenant or time.time()
-    vus = etat.setdefault("vus", {})            # dernière bougie traitée, par marché et par unité
+    envoyes = etat.setdefault("envoyes", {})    # signaux déjà envoyés pour les dernières bougies
     suivis = etat.setdefault("suivis", {})      # signaux envoyés dont il faut encore annoncer la sortie
-    afaire = []
-    for u in cfg["unites"]:
-        g = UNITES[u]
-        derniere = int(maintenant) // g * g - g
-        afaire += [(nom, code, u, g, derniere) for nom, code in cfg["marches"].items() if vus.get(f"{code}|{u}") != derniere]
+    etat.pop("vus", None)                       # mémoire de l'ancienne version
+    afaire = [(nom, code, u) for u in cfg["unites"] for nom, code in cfg["marches"].items()]
     if data is None:
-        data = bougies([(code, g) for _, code, _, g, _ in afaire], NB_BOUGIES) if afaire else {}
-    lus = envoyes = 0
-    for nom, code, u, g, derniere in afaire:
+        data = bougies([(code, UNITES[u]) for _, code, u in afaire], NB_BOUGIES, encours=True)
+    lus = nouveaux = 0
+    for nom, code, u in afaire:
+        g = UNITES[u]
         b, cle = data.get((code, g)), f"{code}|{u}"
         if not b:
             continue
         lus += 1
-        if b[-1][0] != derniere:                # marché fermé, ou bougie pas encore publiée : on repassera
-            continue
+        fermees = [x for x in b if x[0] + g <= maintenant]
         reste = []
         for p in suivis.get(cle, []):
-            fin = sortie(p, b)
+            fin = sortie(p, fermees)            # la sortie, elle, attend la fermeture de la bougie
             if fin == "COUPE":
                 gain = (b[-1][4] - p["prix"]) * (1 if p["sens"] == "ACHAT" else -1)
                 if dire(f"✂️ COUPE {'ton achat' if p['sens'] == 'ACHAT' else 'ta vente'} {nom} ({u})\n"
@@ -102,20 +100,23 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
                 continue
             reste.append(p)
         suivis[cle] = reste
-        if any(sortie(p, b) for p in reste):    # un « coupe » n'est pas parti : on réessaie au prochain passage
-            continue
-        sig = [s for s in tous_les_signaux(b, cfg["sl_atr"], cfg["objectif_r"], cfg["types"], cfg["filtre"])
-               if s["index"] == len(b) - 1]
-        if sig:
-            s = sig[0]
-            numero = dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} ({u})\n{NOMS[s['type']]}\n"
-                        f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}")
-            if not numero:
+        # Dernière bougie fermée, puis bougie en cours. Trop vieux (marché fermé) : rien.
+        deja = [x for x in envoyes.get(cle, []) if x[0] >= maintenant - 3 * g]
+        for vue in (fermees, b):
+            if not vue or vue[-1][0] + 2 * g <= maintenant:
                 continue
-            suivis[cle].append({k: s[k] for k in ("sens", "epoch", "prix", "sl")} | {"message": numero})
-            envoyes += 1
-        vus[cle] = derniere
-    log.info("passage : %d séries lues sur %d, %d signaux", lus, len(afaire), envoyes)
+            for s in tous_les_signaux(vue, cfg["sl_atr"], cfg["objectif_r"], cfg["types"], cfg["filtre"]):
+                if s["index"] != len(vue) - 1 or [s["epoch"], s["sens"]] in deja:
+                    continue
+                attente = "" if s["epoch"] + g <= maintenant else "\n⏳ Bougie pas encore fermée : peut changer"
+                numero = dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} ({u})\n{NOMS[s['type']]}\n"
+                              f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}{attente}")
+                if numero:
+                    deja.append([s["epoch"], s["sens"]])
+                    suivis[cle].append({k: s[k] for k in ("sens", "epoch", "prix", "sl")} | {"message": numero})
+                    nouveaux += 1
+        envoyes[cle] = deja
+    log.info("passage : %d séries lues sur %d, %d signaux", lus, len(afaire), nouveaux)
     return lus, len(afaire)
 
 

@@ -1,4 +1,4 @@
-"""Stratégie MACD + moyenne 200, en M15, M30, H1 et H4. Une bougie = (epoch, open, high, low, close), bougies TERMINÉES seulement.
+"""Stratégie MACD + moyenne 200, en M15, M30, H1 et H4. Une bougie = (epoch, open, high, low, close), de la plus ancienne à la plus récente.
 
 Les signaux sont décrits pour l'ACHAT ; pour la VENTE on inverse le signe des prix : règles exactement symétriques.
 
@@ -121,9 +121,8 @@ def sortie(pos, b):
     m = [p - q for p, q in zip(ema(c, 12), ema(c, 26))]
     s = ema(m, 9)
     for i, (t, _, h, l, _) in enumerate(b):
-        if t > pos["epoch"]:
-            if (l <= pos["sl"]) if v > 0 else (h >= pos["sl"]):
-                return "SL"
-            if v * (m[i] - s[i]) < 0:
-                return "COUPE"
+        if t > pos["epoch"] and ((l <= pos["sl"]) if v > 0 else (h >= pos["sl"])):
+            return "SL"
+        if t >= pos["epoch"] and v * (m[i] - s[i]) < 0:     # >= : signal parti en cours de bougie, annulé à sa clôture
+            return "COUPE"
     return None

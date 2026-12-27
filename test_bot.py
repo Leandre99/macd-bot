@@ -93,20 +93,34 @@ class Tests(unittest.TestCase):
         s = next(s for s in self.sig if s["index"] > 1000)
         i, etat, msgs = s["index"], {}, []
         fen = lambda k: {("X", H1): self.b[k - 999:k + 1]}
-        t = self.b[i][0] + H1 + 60
         envoie = lambda m, r=None: msgs.append(m) or len(msgs)
-        self.assertEqual(bot.passage(cfg, etat, lambda m, r=None: False, fen(i), t), (1, 1))
-        self.assertEqual(etat["vus"], {})   # envoi raté : sera retenté
-        bot.passage(cfg, etat, envoie, fen(i), t)
-        for _ in range(2):                                       # passages suivants dans l'heure : rien à relire
-            self.assertEqual(bot.passage(cfg, etat, envoie, fen(i), t), (0, 0))
+        encours, ferme = self.b[i][0] + H1 - 60, self.b[i][0] + H1 + 60
+        self.assertEqual(bot.passage(cfg, etat, lambda m, r=None: False, fen(i), encours), (1, 1))
+        self.assertEqual(etat["envoyes"], {"X|H1": []})          # envoi raté : sera retenté
+        for t in (encours, encours + 30, ferme, ferme + 300):    # tout est relu, mais un seul message
+            self.assertEqual(bot.passage(cfg, etat, envoie, fen(i), t), (1, 1))
         self.assertEqual(len(msgs), 1)
         self.assertIn("(H1)", msgs[0])
         self.assertIn("SL :", msgs[0])
+        self.assertIn("pas encore fermée", msgs[0])
         self.assertNotIn("TP", msgs[0])
-        vieux = {}                                               # marché fermé : pas de signal périmé
-        bot.passage(cfg, vieux, lambda m, r=None: self.fail(m), fen(i), t + 5 * H1)
-        self.assertEqual(vieux["vus"], {})
+        bot.passage(cfg, {}, envoie, fen(i), ferme)              # vu seulement après la fermeture : envoyé, sans ⏳
+        self.assertNotIn("pas encore", msgs[1])
+        bot.passage(cfg, {}, lambda m, r=None: self.fail(m), fen(i), ferme + 5 * H1)     # marché fermé : rien
+
+    def test_signal_annule(self):
+        """Signal parti en cours de bougie, puis annulé à la fermeture : le bot envoie COUPE."""
+        s = next(s for s in self.sig if s["index"] > 1000 and s["sens"] == "ACHAT")
+        i, etat, msgs = s["index"], {}, []
+        cfg = {**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}
+        envoie = lambda m, r=None: msgs.append((m, r)) or len(msgs)
+        b = self.b[i - 999:i + 1]
+        bot.passage(cfg, etat, envoie, {("X", H1): b}, b[-1][0] + 1800)
+        t, o, h, l, c = b[-1]
+        bas = c - 60
+        bot.passage(cfg, etat, envoie, {("X", H1): b[:-1] + [(t, o, h, bas, bas)]}, t + H1 + 60)
+        self.assertTrue(msgs[0][0].startswith("🟢"))
+        self.assertIn(("COUPE" in msgs[1][0], msgs[1][1]), [(True, 1)])
 
     def test_tous_les_signaux_sont_envoyes(self):
         """Bougie après bougie, le bot envoie chaque signal, même si le précédent est encore en cours."""
@@ -153,7 +167,7 @@ class Tests(unittest.TestCase):
             self.assertEqual((recus, etat["suivis"]["X|H1"]), ([7] * voulu, []))
 
     def test_unites_independantes(self):
-        """À 12:00 les 4 unités sont lues, à 12:15 seulement M15 ; un signal par unité, chacun dans son message."""
+        """Les 4 unités sont lues à chaque passage ; un signal par unité, chacun dans son message."""
         cfg = {**bot.DEFAUT, "marches": {"X": "X"}}
         i = next(s["index"] for s in self.sig if s["index"] > 1000)
         t = 1_800_014_400 // 86400 * 86400 + 12 * 3600
@@ -161,13 +175,13 @@ class Tests(unittest.TestCase):
         etat, msgs = {}, []
         self.assertEqual(bot.passage(cfg, etat, lambda m, r=None: msgs.append(m) or len(msgs), data, t + 60), (4, 4))
         self.assertEqual([next(u for u in UNITES if f"({u})" in m) for m in msgs], list(UNITES))
-        self.assertEqual(bot.passage(cfg, etat, lambda m, r=None: True, {}, t + 16 * 60), (0, 1))
+        self.assertEqual(bot.passage(cfg, etat, lambda m, r=None: self.fail(m), data, t + 120), (4, 4))
 
     def test_coupure_deriv(self):
         """Deriv coupe au milieu : ce qui est reçu est gardé, seul le reste est redemandé."""
         demandes = []
 
-        async def faux(lot, nombre, out):
+        async def faux(lot, nombre, out, encours):
             demandes.append(list(lot))
             out[lot[0]] = ["prix"]
             if len(demandes) == 1:
