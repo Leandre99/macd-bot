@@ -70,7 +70,10 @@ python bot.py                         # tourne en continu, tant que le PC est al
 2. Onglet **Actions → signaux → Run workflow**, coche « Envoyer seulement un message d'essai ».
 3. Ensuite le bot passe tout seul plusieurs fois par heure.
 
-GitHub peut retarder ou sauter des passages : un signal peut arriver en retard, ou manquer si aucun passage n'a lieu
+4. Horloge Cloudflare (conseillé) : crée un worker, colle [`cloudflare/worker.js`](cloudflare/worker.js), ajoute le
+   secret `GITHUB_TOKEN` (jeton fine-grained, ce dépôt seulement, « Actions : Read and write ») et le cron `1,11 * * * *`.
+
+Sans horloge, GitHub peut retarder ou sauter des passages : un signal peut arriver en retard, ou manquer si aucun passage n'a lieu
 dans l'heure. Un dépôt **public** est gratuit ; un dépôt privé a un quota de minutes. N'utilise pas le bot sur ton PC et
 sur GitHub en même temps, sinon tu reçois tout en double.
 
@@ -95,4 +98,5 @@ sur GitHub en même temps, sinon tu reçois tout en double.
 | `bot.py` | la surveillance |
 | `backtest.py` | test sur le passé : `python backtest.py --jours 80` (plus de 80 jours : lent, Deriv limite les demandes) |
 | `test_bot.py` | vérifications : `python -m unittest` |
+| `cloudflare/worker.js` | horloge : réveille GitHub chaque heure |
 | `.github/workflows/` | passages automatiques et tests sur GitHub |
