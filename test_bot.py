@@ -72,7 +72,7 @@ class Tests(unittest.TestCase):
         """Un signal « creux » envoyé avant le changement de règle est suivi jusqu'à sa fin."""
         etat = {"ouverts": {"X|H1": {"sens": "ACHAT", "type": "creux", "epoch": 0, "prix": 10, "sl": 5, "tp": 12}}}
         msgs = []
-        bot.passage({**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}, etat, lambda m: msgs.append(m) or True,
+        bot.passage({**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"], "prevenir_fin": True}, etat, lambda m: msgs.append(m) or True,
                     {("X", H1): [(H1, 10, 13, 9, 11)]}, 2 * H1 + 60)
         self.assertIn("TP touché", msgs[0])
 
@@ -105,7 +105,7 @@ class Tests(unittest.TestCase):
         self.assertIn("(H1)", msgs[0])
         fin, j = issue(s, self.b)
         bot.passage({**cfg, "types": []}, etat, envoie, fen(min(j, i + 900)), self.b[min(j, i + 900)][0] + H1 + 60)
-        self.assertIn(fin + " touché", msgs[1])
+        self.assertEqual(len(msgs), 1)                           # TP ou SL touché : compté, mais aucun message
         self.assertEqual(etat["bilans"]["H1"][fin], 1)
         vieux = {}                                               # marché fermé : pas de signal périmé
         bot.passage(cfg, vieux, lambda m: self.fail(m), fen(i), t + 5 * H1)

@@ -36,6 +36,7 @@ DEFAUT = {
     "filtre": True,             # écarte les signaux bizarres (moyenne 200 à plat ou traversée sans arrêt)
     "sl_atr": 4.0,              # SL à 4 fois la taille moyenne d'une bougie
     "objectif_r": 2.0,          # TP à 2 fois la distance du SL
+    "prevenir_fin": False,      # True : un message aussi quand le TP ou le SL est touché
     "telegram_token": "", "telegram_chat_id": "",
 }
 
@@ -91,8 +92,11 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
             x = dict(bilans.get(u, {"TP": 0, "SL": 0}))
             x[fin] += 1
             r = cfg["objectif_r"] * x["TP"] - x["SL"]
-            if not dire(f"{'✅ TP' if fin == 'TP' else '❌ SL'} touché : {p['sens']} {nom} ({u})\n{NOMS[p['type']]}\n"
-                        f"Bilan {u} : {x['TP']} gagnés, {x['SL']} perdus, {r:+.1f} fois la mise (sans frais)"):
+            texte = (f"{'✅ TP' if fin == 'TP' else '❌ SL'} touché : {p['sens']} {nom} ({u})\n{NOMS[p['type']]}\n"
+                        f"Bilan {u} : {x['TP']} gagnés, {x['SL']} perdus, {r:+.1f} fois la mise (sans frais)")
+            if not cfg["prevenir_fin"]:
+                log.info(texte.replace("\n", " | "))
+            elif not dire(texte):
                 continue
             bilans[u] = x
             del ouverts[cle]

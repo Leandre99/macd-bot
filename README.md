@@ -27,7 +27,8 @@ Pour une vente, la bleue est sous l'orange et les deux sont sous 0. Il faut en p
 
 - **SL** : 4 ATR (4 fois la taille moyenne d'une bougie).
 - **TP** : 2 fois la distance du SL.
-- Un seul signal suivi à la fois par marché et par unité. Le bot prévient quand le TP ou le SL est touché et tient un bilan par unité.
+- Un seul signal suivi à la fois par marché et par unité. Tant que son TP ou son SL n'est pas touché, le
+  bot n'en envoie pas d'autre sur ce marché et cette unité. Il n'envoie pas de message quand il est touché.
 
 ## Ce que disent les tests
 
@@ -91,6 +92,7 @@ sur GitHub en même temps, sinon tu reçois tout en double.
 | `unites` | unités surveillées : `M15`, `M30`, `H1`, `H4` |
 | `types` | signaux actifs : `elan`, `cassure`, `rebond` |
 | `filtre` | `true` : écarte les signaux bizarres ; `false` : les envoie tous |
+| `prevenir_fin` | `true` : un message aussi quand le TP ou le SL est touché, avec le bilan (`false`) |
 | `sl_atr` | distance du SL, en ATR (4) |
 | `objectif_r` | TP = N fois la distance du SL (2) |
 
