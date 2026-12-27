@@ -78,10 +78,11 @@ def telegram(jeton, methode, **donnees):
     raise RuntimeError("Telegram injoignable")
 
 
-def envoie(cfg, texte):
+def envoie(cfg, texte, reponse=None):
+    """Envoie et renvoie le numéro du message (False si échec). reponse = numéro du message auquel répondre."""
+    plus = {"reply_parameters": {"message_id": reponse, "allow_sending_without_reply": True}} if reponse else {}
     try:
-        telegram(cfg["telegram_token"], "sendMessage", chat_id=cfg["telegram_chat_id"], text=texte)
-        return True
+        return telegram(cfg["telegram_token"], "sendMessage", chat_id=cfg["telegram_chat_id"], text=texte, **plus)["message_id"]
     except RuntimeError as e:
         log.error("message non envoyé : %s", e)
         return False

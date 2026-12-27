@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from services import bougies, envoie, log, telegram
-from strategie import NOMS, TYPES, UNITES, tous_les_signaux
+from strategie import NOMS, TYPES, UNITES, sortie, tous_les_signaux
 
 ICI = Path(__file__).parent
 CONFIG, ETAT = ICI / "config.json", ICI / "etat.json"
@@ -68,12 +68,11 @@ def prix(x):
 def passage(cfg, etat, dire, data=None, maintenant=None):
     """Un passage. Ne lit que les bougies fermées depuis le passage d'avant ; renvoie (lues, demandées).
 
-    dire(texte) envoie le message et renvoie True s'il est parti ; sinon tout est retenté au passage suivant.
+    dire(texte, reponse) envoie le message et renvoie son numéro ; False = échec, retenté au passage suivant.
     """
     maintenant = maintenant or time.time()
     vus = etat.setdefault("vus", {})            # dernière bougie traitée, par marché et par unité
-    for ancien in ("ouverts", "bilans"):        # mémoire des anciennes versions
-        etat.pop(ancien, None)
+    suivis = etat.setdefault("suivis", {})      # signaux envoyés dont il faut encore annoncer la sortie
     afaire = []
     for u in cfg["unites"]:
         g = UNITES[u]
@@ -89,13 +88,31 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
         lus += 1
         if b[-1][0] != derniere:                # marché fermé, ou bougie pas encore publiée : on repassera
             continue
+        reste = []
+        for p in suivis.get(cle, []):
+            fin = sortie(p, b)
+            if fin == "COUPE":
+                gain = (b[-1][4] - p["prix"]) * (1 if p["sens"] == "ACHAT" else -1)
+                if dire(f"✂️ COUPE {'ton achat' if p['sens'] == 'ACHAT' else 'ta vente'} {nom} ({u})\n"
+                        f"Entrée : {prix(p['prix'])}\nPrix actuel : {prix(b[-1][4])} ({'en gain' if gain > 0 else 'en perte'})",
+                        p["message"]):
+                    continue
+            elif fin == "SL":                   # SL touché : le trade est déjà fermé, aucun message
+                log.info("SL touché : %s %s", p["sens"], cle)
+                continue
+            reste.append(p)
+        suivis[cle] = reste
+        if any(sortie(p, b) for p in reste):    # un « coupe » n'est pas parti : on réessaie au prochain passage
+            continue
         sig = [s for s in tous_les_signaux(b, cfg["sl_atr"], cfg["objectif_r"], cfg["types"], cfg["filtre"])
                if s["index"] == len(b) - 1]
         if sig:
             s = sig[0]
-            if not dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} ({u})\n{NOMS[s['type']]}\n"
-                        f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}"):
+            numero = dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} ({u})\n{NOMS[s['type']]}\n"
+                        f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}")
+            if not numero:
                 continue
+            suivis[cle].append({k: s[k] for k in ("sens", "epoch", "prix", "sl")} | {"message": numero})
             envoyes += 1
         vus[cle] = derniere
     log.info("passage : %d séries lues sur %d, %d signaux", lus, len(afaire), envoyes)
@@ -141,9 +158,9 @@ def main():
             raise SystemExit("ÉCHEC de l'envoi")
         return print("Message d'essai envoyé.")
 
-    def dire(texte):
+    def dire(texte, reponse=None):
         log.info(texte.replace("\n", " | "))
-        return args.sans_notif or envoie(cfg, texte)
+        return True if args.sans_notif else envoie(cfg, texte, reponse)
     etat = {} if args.once else lis(ETAT, {})
     while True:
         try:
