@@ -1,0 +1,58 @@
+# Lance le bot sur les serveurs de GitHub (gratuit pour un dépôt public).
+# Secrets à créer (Settings > Secrets and variables > Actions) : TELEGRAM_TOKEN et TELEGRAM_CHAT_ID.
+name: signaux
+
+on:
+  schedule:
+    - cron: "2,12,22,32,42,52 * * * *"   # plusieurs essais par heure : GitHub en saute ; un signal n'est envoyé qu'une fois
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: "Envoyer seulement un message d'essai sur Telegram"
+        type: boolean
+        default: false
+
+concurrency:
+  group: signaux
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  passage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Message d'essai
+        if: ${{ inputs.essai }}
+        run: python bot.py --test
+
+      - name: Mémoire du bot (signaux suivis et bilans)
+        if: ${{ !inputs.essai }}
+        uses: actions/cache/restore@v4
+        with:
+          path: etat.json
+          key: etat-${{ github.run_id }}
+          restore-keys: etat-
+
+      - name: Passage
+        if: ${{ !inputs.essai }}
+        run: python bot.py --passage
+
+      - name: Sauvegarde de la mémoire
+        if: ${{ !inputs.essai && always() && hashFiles('etat.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: etat.json
+          key: etat-${{ github.run_id }}

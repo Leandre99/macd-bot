@@ -1,0 +1,105 @@
+"""Stratégie MACD + moyenne 200, en H1. Une bougie = (epoch, open, high, low, close), bougies TERMINÉES seulement.
+
+Les signaux sont décrits pour l'ACHAT ; pour la VENTE on inverse le signe des prix : règles exactement symétriques.
+
+creux   : prix au-dessus de la moyenne 200, la ligne bleue (MACD) passe au-dessus de l'orange (signal), sous zéro.
+cassure : le prix, resté sous la moyenne 200 pendant 10 bougies, clôture au-dessus, et la bleue est au-dessus
+          de l'orange. Les deux conditions doivent être réunies en 3 bougies au plus.
+rebond  : le prix, resté au-dessus de la moyenne 200 pendant 20 bougies, vient la toucher (à 0,25 ATR près, dans
+          les 5 dernières bougies), puis la bleue repasse au-dessus de l'orange.
+
+Filtre contre les signaux bizarres (les deux conditions sont obligatoires) :
+- la moyenne 200 monte : elle est plus haute qu'il y a 24 bougies ;
+- le marché a une direction : le prix a traversé la moyenne 200 au plus 4 fois en 100 bougies.
+"""
+H1 = 3600
+TYPES = ("creux", "cassure", "rebond")
+NOMS = {"creux": "Creux dans la tendance", "cassure": "Cassure de la moyenne 200",
+        "rebond": "Rebond sur la moyenne 200"}
+
+
+def miroir(b):
+    return [(t, -o, -l, -h, -c) for t, o, h, l, c in b]
+
+
+def ema(x, n):
+    a, out, e = 2 / (n + 1), [], None
+    for v in x:
+        e = v if e is None else e + a * (v - e)
+        out.append(e)
+    return out
+
+
+def atr(b):
+    """Taille moyenne des 14 dernières bougies, écarts compris (Wilder)."""
+    out, a = [], None
+    for i, x in enumerate(b):
+        tr = x[2] - x[3] if i == 0 else max(x[2], b[i - 1][4]) - min(x[3], b[i - 1][4])
+        a = tr if a is None else a + (tr - a) / 14
+        out.append(a)
+    return out
+
+
+def achats(b, types=TYPES, filtre=True):
+    """Signaux d'achat : liste de (index, type, ATR). Un rebond qui est aussi un creux est appelé rebond."""
+    c = [x[4] for x in b]
+    m = [p - q for p, q in zip(ema(c, 12), ema(c, 26))]
+    s, a = ema(m, 9), atr(b)
+    somme, moy, out = 0.0, [], []
+    passages = []               # nombre de traversées de la moyenne 200 depuis le début
+    dessous = dessus = 0        # clôtures de suite sous / au-dessus de la moyenne, avant la bougie i
+    cassure = -99               # index de la dernière cassure encore utilisable
+    for i in range(len(b)):
+        somme += c[i] - (c[i - 200] if i >= 200 else 0)
+        moy.append(somme / 200)
+        passe = i >= 200 and (c[i] > moy[i]) != (c[i - 1] > moy[i - 1])
+        passages.append((passages[-1] if passages else 0) + passe)
+        if i < 300:
+            continue
+        haut = c[i] > moy[i]
+        croise = m[i] > s[i] and m[i - 1] <= s[i - 1]
+        if haut and dessous >= 10:
+            cassure = i
+        elif not haut:
+            cassure = -99
+        trouve = None
+        if haut and croise:
+            touche = any(b[j][3] <= moy[j] + 0.25 * a[j] for j in range(i - 4, i + 1))
+            if "rebond" in types and dessus >= 20 and touche:
+                trouve = "rebond"
+            elif "creux" in types and m[i] < 0:
+                trouve = "creux"
+        if trouve is None and "cassure" in types and haut and m[i] > s[i] and i - cassure < 3:
+            trouve = "cassure"
+        if trouve and i - cassure < 3:
+            cassure = -99       # une cassure = un signal
+        propre = moy[i] > moy[i - 24] and passages[i] - passages[i - 100] <= 4
+        if trouve and (propre or not filtre):
+            out.append((i, trouve, a[i]))
+        dessous, dessus = (0, dessus + 1) if haut else (dessous + 1, 0)
+    return out
+
+
+def tous_les_signaux(b, sl_atr=4.0, objectif_r=2.0, types=TYPES, filtre=True):
+    """Tous les signaux de b, dans l'ordre, avec prix, SL et TP."""
+    out = []
+    for sens, x, v in (("ACHAT", b, 1), ("VENTE", miroir(b), -1)):
+        for i, t, a in achats(x, types, filtre):
+            prix, d = b[i][4], sl_atr * a
+            out.append({"index": i, "epoch": b[i][0], "sens": sens, "type": t, "prix": prix,
+                        "sl": prix - v * d, "tp": prix + v * objectif_r * d})
+    return sorted(out, key=lambda s: s["index"])
+
+
+def issue(pos, b):
+    """(résultat, index) : 'TP' ou 'SL' après le signal, ou (None, None). Les deux dans la même bougie = SL."""
+    v = 1 if pos["sens"] == "ACHAT" else -1
+    for i in range(pos.get("index", -1) + 1, len(b)):
+        t, _, h, l, _ = b[i]
+        if t <= pos["epoch"]:
+            continue
+        if (l <= pos["sl"]) if v > 0 else (h >= pos["sl"]):
+            return "SL", i
+        if (h >= pos["tp"]) if v > 0 else (l <= pos["tp"]):
+            return "TP", i
+    return None, None

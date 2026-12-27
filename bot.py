@@ -1,0 +1,146 @@
+"""Bot de SIGNAUX MACD + moyenne 200 en H1. Il n'ouvre aucune position.
+
+    python bot.py --telegram            # une fois : branche Telegram (jeton de @BotFather)
+    python bot.py --test                # message d'essai
+    python bot.py --once --sans-notif   # un passage, n'envoie rien
+    python bot.py --passage             # un passage avec mémoire (GitHub Actions)
+    python bot.py                       # tourne en continu
+"""
+import argparse
+import json
+import logging
+import os
+import sys
+import time
+from pathlib import Path
+
+from services import bougies, envoie, log, telegram
+from strategie import H1, NOMS, TYPES, issue, tous_les_signaux
+
+ICI = Path(__file__).parent
+CONFIG, ETAT = ICI / "config.json", ICI / "etat.json"
+NB_BOUGIES = 1000
+DEFAUT = {
+    "marches": {
+        "Or": "frxXAUUSD", "Step Index": "stpRNG",
+        "Volatility 10": "R_10", "Volatility 25": "R_25", "Volatility 50": "R_50", "Volatility 75": "R_75",
+        "Volatility 100": "R_100",
+        "Volatility 10 (1s)": "1HZ10V", "Volatility 15 (1s)": "1HZ15V", "Volatility 25 (1s)": "1HZ25V",
+        "Volatility 50 (1s)": "1HZ50V", "Volatility 75 (1s)": "1HZ75V", "Volatility 100 (1s)": "1HZ100V",
+    },
+    "types": list(TYPES),       # signaux actifs : creux, cassure, rebond
+    "filtre": True,             # écarte les signaux bizarres (moyenne 200 à plat ou traversée sans arrêt)
+    "sl_atr": 4.0,              # SL à 4 fois la taille moyenne d'une bougie
+    "objectif_r": 2.0,          # TP à 2 fois la distance du SL
+    "telegram_token": "", "telegram_chat_id": "",
+}
+
+
+def lis(f, defaut):
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else defaut
+
+
+def ecris(f, x):
+    f.write_text(json.dumps(x, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+def reglages():
+    cfg = {**DEFAUT, **lis(CONFIG, {})}
+    inconnus = set(cfg["types"]) - set(TYPES)
+    if inconnus:
+        raise SystemExit(f"Type de signal inconnu dans config.json : {inconnus}. Choix : {TYPES}")
+    for k in ("telegram_token", "telegram_chat_id"):        # secrets GitHub : jamais écrits sur disque
+        cfg[k] = os.environ.get(k.upper(), "").strip() or cfg[k]
+    return cfg
+
+
+def prix(x):
+    return f"{x:.5f}" if abs(x) < 10 else f"{x:.3f}" if abs(x) < 1000 else f"{x:.2f}"
+
+
+def passage(cfg, etat, dire, data=None, maintenant=None):
+    """Un passage sur tous les marchés. dire(texte) envoie le message et renvoie True s'il est parti."""
+    maintenant = maintenant or time.time()
+    data = bougies(cfg["marches"].values(), H1, NB_BOUGIES) if data is None else data
+    derniere = int(maintenant) // H1 * H1 - H1
+    ouverts, bilans, vus = (etat.setdefault(k, {}) for k in ("ouverts", "bilans", "vus"))
+    lus = 0
+    for nom, code in cfg["marches"].items():
+        b = data.get(code)
+        if not b:
+            continue
+        lus += 1
+        p = ouverts.get(code)
+        fin = issue(p, b)[0] if p else None
+        if fin:
+            x = dict(bilans.get(p["type"], {"TP": 0, "SL": 0}))
+            x[fin] += 1
+            r = cfg["objectif_r"] * x["TP"] - x["SL"]
+            if dire(f"{'✅ TP' if fin == 'TP' else '❌ SL'} touché : {p['sens']} {nom}\n{NOMS[p['type']]}\n"
+                    f"Bilan de ce signal : {x['TP']} gagnés, {x['SL']} perdus, {r:+.1f} fois la mise (sans frais)"):
+                bilans[p["type"]] = x
+                del ouverts[code]
+        # Un signal à la fois par marché, une seule fois par bougie ; marché fermé : rien.
+        if code in ouverts or b[-1][0] != derniere or vus.get(code) == derniere:
+            continue
+        sig = [s for s in tous_les_signaux(b, cfg["sl_atr"], cfg["objectif_r"], cfg["types"], cfg["filtre"])
+               if s["index"] == len(b) - 1]
+        if sig:
+            s = {k: v for k, v in sig[0].items() if k != "index"}
+            if dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} (H1)\n{NOMS[s['type']]}\n"
+                    f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}\nTP : {prix(s['tp'])}"):
+                ouverts[code], vus[code] = s, derniere
+    log.info("passage : %d marchés lus sur %d, %d signaux suivis", lus, len(cfg["marches"]), len(ouverts))
+    return lus
+
+
+def branche_telegram(cfg):
+    jeton = input("Colle le jeton donné par @BotFather : ").strip()
+    chats = [u["message"]["chat"]["id"] for u in telegram(jeton, "getUpdates") if "message" in u]
+    if not chats:
+        raise SystemExit("Aucun message reçu : ouvre ton bot dans Telegram, appuie sur Démarrer, puis relance.")
+    ecris(CONFIG, {**lis(CONFIG, {}), "telegram_token": jeton, "telegram_chat_id": str(chats[-1])})
+    ok = envoie({"telegram_token": jeton, "telegram_chat_id": str(chats[-1])}, "✅ Bot MACD branché : les signaux arriveront ici.")
+    print("Message d'essai envoyé." if ok else "ÉCHEC de l'envoi.")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for a in ("--once", "--passage", "--test", "--telegram", "--sans-notif"):
+        ap.add_argument(a, action="store_true")
+    args = ap.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
+    cfg = reglages()
+    if args.telegram:
+        return branche_telegram(cfg)
+    if not args.sans_notif and not (cfg["telegram_token"] and cfg["telegram_chat_id"]):
+        raise SystemExit("Telegram n'est pas branché. Lance d'abord : python bot.py --telegram")
+    if args.test:
+        if not envoie(cfg, "✅ Essai : le bot MACD peut t'écrire."):
+            raise SystemExit("ÉCHEC de l'envoi")
+        return print("Message d'essai envoyé.")
+
+    def dire(texte):
+        log.info(texte.replace("\n", " | "))
+        return args.sans_notif or envoie(cfg, texte)
+    etat = {} if args.once else lis(ETAT, {})
+    while True:
+        try:
+            lus = passage(cfg, etat, dire)
+            if not args.once:
+                ecris(ETAT, etat)
+            if args.passage and not lus:
+                raise SystemExit("Aucun prix reçu de Deriv")
+        except Exception:  # noqa: BLE001
+            log.exception("erreur pendant le passage")
+            if args.once or args.passage:
+                raise SystemExit(1)
+        if args.once or args.passage:
+            return
+        time.sleep(H1 - time.time() % H1 + 10)       # 10 s après chaque clôture H1
+
+
+if __name__ == "__main__":
+    main()

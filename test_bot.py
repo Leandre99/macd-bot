@@ -1,0 +1,98 @@
+"""python -m unittest"""
+import random
+import unittest
+
+import bot
+from strategie import H1, TYPES, achats, ema, issue, miroir, tous_les_signaux
+
+
+def marche(graine=11, n=6000):
+    r, p, b = random.Random(graine), 1000.0, []
+    for i in range(n):
+        w = [p]
+        for _ in range(20):
+            p += r.gauss(0, .8)
+            w.append(p)
+        b.append((i * H1, w[0], max(w), min(w), p))
+    return b
+
+
+class Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.b = marche()
+        cls.sig = tous_les_signaux(cls.b)
+
+    def test_trois_types_et_prix(self):
+        self.assertEqual({s["type"] for s in self.sig}, set(TYPES))
+        for s in self.sig:
+            self.assertEqual(s["sl"] < s["prix"] < s["tp"], s["sens"] == "ACHAT")
+            self.assertAlmostEqual(abs(s["tp"] - s["prix"]), 2 * abs(s["sl"] - s["prix"]))
+
+    def test_achat_et_vente_symetriques(self):
+        autre = {"ACHAT": "VENTE", "VENTE": "ACHAT"}
+        m = tous_les_signaux(miroir(self.b))
+        self.assertEqual({(s["index"], s["sens"], s["type"]) for s in self.sig}, {(s["index"], autre[s["sens"]], s["type"]) for s in m})
+
+    def test_regles(self):
+        c = [x[4] for x in self.b]
+        moy = lambda i: sum(c[i - 199:i + 1]) / 200
+        for i, t, _ in achats(self.b):
+            self.assertGreater(c[i], moy(i))
+            if t == "cassure":
+                j = next(k for k in range(i, i - 3, -1) if c[k - 1] <= moy(k - 1))
+                self.assertTrue(all(c[k] <= moy(k) for k in range(j - 10, j)))
+
+    def test_filtre(self):
+        """Chaque signal gardé respecte le filtre, chaque signal écarté ne le respecte pas."""
+        c = [x[4] for x in self.b]
+        moy = {i: sum(c[i - 199:i + 1]) / 200 for i in range(199, len(c))}
+        gardes = {x[0] for x in achats(self.b)}
+        tous = {x[0] for x in achats(self.b, filtre=False)}
+        self.assertTrue(gardes < tous)
+        for i in tous:
+            traverse = sum((c[k] > moy[k]) != (c[k - 1] > moy[k - 1]) for k in range(i - 99, i + 1))
+            self.assertEqual(i in gardes, moy[i] > moy[i - 24] and traverse <= 4)
+
+    def test_macd_toujours_daccord(self):
+        """Jamais d'achat si la bleue est sous l'orange (ni de vente si elle est au-dessus)."""
+        for b in (self.b, miroir(self.b)):
+            c = [x[4] for x in b]
+            m = [p - q for p, q in zip(ema(c, 12), ema(c, 26))]
+            s = ema(m, 9)
+            self.assertTrue(all(m[i] > s[i] for i, *_ in achats(b)))
+
+    def test_direct_egal_backtest(self):
+        """Avec 1000 bougies et sans voir la suite, le direct retrouve les signaux du backtest."""
+        voulu = {(s["index"], s["sens"], s["type"]) for s in self.sig if s["index"] >= 1000}
+        for i in sorted({x[0] for x in voulu} | set(range(1000, len(self.b), 50))):
+            f = {(i, s["sens"], s["type"]) for s in tous_les_signaux(self.b[i - 999:i + 1]) if s["index"] == 999}
+            self.assertEqual(f, {x for x in voulu if x[0] == i})
+
+    def test_sl_avant_tp(self):
+        p = {"sens": "ACHAT", "epoch": 0, "sl": 9, "tp": 12}
+        self.assertEqual(issue(p, [(0, 10, 99, 1, 10), (1, 10, 11, 9.5, 10), (2, 10, 13, 8, 10)]), ("SL", 2))
+        self.assertEqual(issue(p, [(1, 10, 12, 9.5, 10)]), ("TP", 0))
+        self.assertEqual(issue(p, [(1, 10, 11, 9.5, 10)]), (None, None))
+
+    def test_passage(self):
+        cfg = {**bot.DEFAUT, "marches": {"X": "X"}}
+        s = next(s for s in self.sig if s["index"] > 1000)
+        i, etat, msgs = s["index"], {}, []
+        fen = lambda k: {"X": self.b[k - 999:k + 1]}
+        t = self.b[i][0] + H1 + 60
+        self.assertEqual(bot.passage(cfg, etat, lambda m: False, fen(i), t), 1)
+        self.assertEqual(etat["ouverts"], {})                    # envoi raté : sera retenté
+        for _ in range(3):                                       # plusieurs passages dans l'heure : un seul message
+            bot.passage(cfg, etat, lambda m: msgs.append(m) or True, fen(i), t)
+        self.assertEqual(len(msgs), 1)
+        fin, j = issue(s, self.b)
+        bot.passage({**cfg, "types": []}, etat, lambda m: msgs.append(m) or True, fen(min(j, i + 900)), self.b[j][0] + H1 + 60)
+        self.assertIn(fin + " touché", msgs[1])
+        self.assertEqual(etat["bilans"][s["type"]][fin], 1)
+        vieux = {}                                               # marché fermé : pas de signal périmé
+        bot.passage(cfg, vieux, lambda m: self.fail(m), fen(i), t + 5 * H1)
+
+
+if __name__ == "__main__":
+    unittest.main()
