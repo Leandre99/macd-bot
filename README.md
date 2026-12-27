@@ -26,8 +26,9 @@ Pour une vente, la bleue est sous l'orange et les deux sont sous 0. Il faut en p
 - élan : le prix ne l'a pas traversée plus de 4 fois en 100 bougies (sinon le marché n'a pas de direction) ;
 - cassure : pas de filtre, car la moyenne 200 tourne toujours après la cassure.
 
-- **SL** : 4 ATR (4 fois la taille moyenne d'une bougie).
-- **Sortie** : pas de TP, et le bot n'annonce pas la sortie. À toi de couper quand la bleue repasse de l'autre côté de l'orange.
+- **SL** : 2 ATR (2 fois la taille moyenne d'une bougie).
+- **TP** : 4 ATR, soit 2 fois la distance du SL.
+- **Sortie avant le TP** : à toi de couper quand la bleue repasse de l'autre côté de l'orange. Le bot n'annonce aucune sortie.
 - Chaque signal est envoyé, même si un trade précédent est encore ouvert sur ce marché : à toi de choisir.
 
 ## Ce que disent les tests
@@ -37,26 +38,23 @@ par trade. Il faut 33,3 % de gagnants pour être à zéro avant le spread.
 
 | Unité | Trades | Gagnants | Moyenne par trade | Signaux par jour (13 marchés) |
 |---|---|---|---|---|
-| M15 | 15 979 | 33,3 % | -0,017 R (±0,022) | 9 |
-| M30 | 8 037 | 32,8 % | -0,026 R (±0,031) | 4 à 5 |
-| H1 | 4 027 | 34,0 % | +0,013 R (±0,044) | 2 à 3 |
-| **H4** | **999** | **37,5 %** | **+0,122 R** (±0,090) | 1 tous les 2 jours |
+| M15 | 32 333 | 33,8 % | -0,019 R (±0,015) | 18 |
+| M30 | 16 158 | 32,7 % | -0,042 R (±0,022) | 9 |
+| H1 | 8 160 | 33,7 % | -0,005 R (±0,031) | 4 à 5 |
+| **H4** | **2 062** | **35,8 %** | **+0,066 R** (±0,062) | 1 |
 
-En prenant **tous** les signaux, même ceux qui se chevauchent : M15 -0,016 R, M30 -0,013 R, H1 -0,007 R, H4 +0,057 R
-(±0,053), et environ 45 signaux par jour, dont 25 en M15.
-
-Ces chiffres utilisent un TP à 2 fois le SL. Avec la sortie au croisement (tous les signaux, SL gardé) : M15 -0,014 R,
-M30 -0,010 R, H1 -0,002 R (±0,010), H4 +0,023 R (±0,021) ; environ 1 trade sur 3 gagnant, durée moyenne 9 à 10 bougies.
+Ces chiffres attendent toujours le TP ou le SL. En prenant **tous** les signaux (environ 45 par jour, dont 25 en M15) et en
+coupant au croisement si le TP et le SL n'ont pas été touchés avant : M15 -0,030 R (±0,009), M30 -0,026 R (±0,012), H1 -0,011 R (±0,017),
+H4 +0,029 R (±0,035) ; environ 1 trade sur 3 gagnant.
 
 Le BTC/USD a été ajouté ensuite, avec trop peu de trades pour conclure (H1 : 46 trades en 11 mois).
 
-H4 est la plus prometteuse, mais surtout sur la 1re moitié du passé (+0,227 R, puis +0,023 R) et après plusieurs essais
-de règles : ce n'est pas une preuve. L'ancienne règle (croisement du côté opposé de 0)
-donnait +0,058 R en H1 et +0,012 R en H4.
+H4 est la plus prometteuse, mais seulement sur la 1re moitié du passé (+0,148 R, puis -0,007 R) et après plusieurs essais
+de règles : ce n'est pas une preuve.
 
 **À lire avant de trader :**
-- L'avantage **n'est pas prouvé** : la marge d'erreur est plus grande que le gain, sauf en H4 où plusieurs règles ont été essayées.
-- Le SL et le TP ont été choisis parmi 30 placements, le filtre parmi 7 : le vrai résultat peut être moins bon.
+- L'avantage **n'est pas prouvé** : M15 et M30 perdent un peu, H1 est proche de zéro, et le gain de H4 disparaît sur la 2e moitié du passé.
+- Le SL et le TP ont été choisis après avoir comparé des dizaines de placements, le filtre parmi 7 : le vrai résultat peut être moins bon.
 - Les **frais de nuit ne sont pas comptés**, alors que les positions peuvent durer plusieurs jours.
 - Environ 2 trades sur 3 sont perdants, avec de longues séries de pertes. **À utiliser en démo d'abord.** Ceci n'est pas un conseil financier.
 
@@ -99,8 +97,8 @@ sur GitHub en même temps, sinon tu reçois tout en double.
 | `unites` | unités surveillées : `M15`, `M30`, `H1`, `H4` |
 | `types` | signaux actifs : `elan`, `cassure`, `rebond` |
 | `filtre` | `true` : écarte les signaux bizarres ; `false` : les envoie tous |
-| `sl_atr` | distance du SL, en ATR (4) |
-| `objectif_r` | TP utilisé par `backtest.py` : N fois la distance du SL (2) |
+| `sl_atr` | distance du SL, en ATR (2) |
+| `objectif_r` | distance du TP : N fois celle du SL (2) |
 
 `config.json` n'est pas envoyé sur GitHub : pour changer un réglage là-bas, modifie `DEFAUT` dans `bot.py`.
 

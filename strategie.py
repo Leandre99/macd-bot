@@ -88,7 +88,7 @@ def achats(b, types=TYPES, filtre=True):
     return out
 
 
-def tous_les_signaux(b, sl_atr=4.0, objectif_r=2.0, types=TYPES, filtre=True):
+def tous_les_signaux(b, sl_atr=2.0, objectif_r=2.0, types=TYPES, filtre=True):
     """Tous les signaux de b, dans l'ordre, avec prix, SL et TP."""
     out = []
     for sens, x, v in (("ACHAT", b, 1), ("VENTE", miroir(b), -1)):

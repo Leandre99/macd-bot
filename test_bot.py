@@ -5,7 +5,7 @@ from unittest import mock
 
 import bot
 import services
-from strategie import TYPES, UNITES, achats, ema, issue, miroir, tous_les_signaux
+from strategie import TYPES, UNITES, achats, atr, ema, issue, miroir, tous_les_signaux
 
 H1 = UNITES["H1"]
 
@@ -103,7 +103,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(msgs), 1)
         self.assertIn("(H1)", msgs[0])
         self.assertIn("SL :", msgs[0])
-        self.assertNotIn("TP", msgs[0])
+        a, v = atr(self.b)[i], 1 if s["sens"] == "ACHAT" else -1         # SL à 2 ATR, TP à 4 ATR du prix
+        self.assertEqual(msgs[0].split("\n")[2:], [f"{k} : {bot.prix(s['prix'] + v * n * a)}" for k, n in (("Prix", 0), ("SL", -2), ("TP", 4))])
         bot.passage(cfg, {}, lambda m: self.fail(m), fen(i), ferme + 5 * H1)     # marché fermé : rien
 
     def test_tous_les_signaux_sont_envoyes(self):

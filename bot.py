@@ -34,8 +34,8 @@ DEFAUT = {
     "unites": list(UNITES),     # unités surveillées : M15, M30, H1, H4
     "types": list(TYPES),       # signaux actifs : elan, cassure, rebond
     "filtre": True,             # écarte les signaux bizarres (moyenne 200 à plat ou traversée sans arrêt)
-    "sl_atr": 4.0,              # SL à 4 fois la taille moyenne d'une bougie
-    "objectif_r": 2.0,          # TP du backtest seulement (2 fois le SL) : les messages n'en donnent pas
+    "sl_atr": 2.0,              # SL à 2 fois la taille moyenne d'une bougie
+    "objectif_r": 2.0,          # TP à 2 fois la distance du SL, donc 4 fois la taille moyenne d'une bougie
     "telegram_token": "", "telegram_chat_id": "",
 }
 
@@ -93,7 +93,7 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
                 if s["index"] != len(b) - 1 or [s["epoch"], s["sens"]] in deja:
                     continue
                 if dire(f"{'🟢' if s['sens'] == 'ACHAT' else '🔴'} {s['sens']} {nom} ({u})\n{NOMS[s['type']]}\n"
-                        f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}"):
+                        f"Prix : {prix(s['prix'])}\nSL : {prix(s['sl'])}\nTP : {prix(s['tp'])}"):
                     deja.append([s["epoch"], s["sens"]])
                     nouveaux += 1
         envoyes[cle] = deja
