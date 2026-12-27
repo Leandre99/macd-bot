@@ -7,9 +7,12 @@
     python bot.py                       # tourne en continu
 """
 import argparse
+import getpass
 import json
 import logging
 import os
+import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -95,8 +98,19 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
 
 
 def branche_telegram(cfg):
-    jeton = input("Colle le jeton donné par @BotFather : ").strip()
-    chats = [u["message"]["chat"]["id"] for u in telegram(jeton, "getUpdates") if "message" in u]
+    print("Copie le jeton dans Telegram (message de @BotFather), puis reviens ici.")
+    jeton = getpass.getpass("Appuie sur Entrée : le jeton copié sera lu tout seul (ou colle-le, il reste invisible) : ").strip()
+    if not jeton and os.name == "nt":
+        jeton = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
+                               capture_output=True, text=True, timeout=20).stdout
+    trouve = re.search(r"\d{6,}:[A-Za-z0-9_-]{30,}", jeton)      # même au milieu du message entier de @BotFather
+    jeton = trouve.group() if trouve else ""
+    if not jeton:
+        raise SystemExit("Aucun jeton trouvé. Copie-le (il ressemble à 123456789:AA...), puis relance la commande.")
+    try:
+        chats = [u["message"]["chat"]["id"] for u in telegram(jeton, "getUpdates") if "message" in u]
+    except RuntimeError as e:
+        raise SystemExit(f"{e}. Erreur 401 ou 404 : jeton faux ou remplacé. Injoignable : réessaie dans une minute.")
     if not chats:
         raise SystemExit("Aucun message reçu : ouvre ton bot dans Telegram, appuie sur Démarrer, puis relance.")
     ecris(CONFIG, {**lis(CONFIG, {}), "telegram_token": jeton, "telegram_chat_id": str(chats[-1])})

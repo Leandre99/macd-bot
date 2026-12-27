@@ -61,16 +61,19 @@ def bougies(codes, unite, nombre):
 
 
 def telegram(jeton, methode, **donnees):
-    """Appel à Telegram ; le jeton n'apparaît jamais dans les erreurs."""
+    """Appel à Telegram, 3 essais si la connexion coupe ; le jeton n'apparaît jamais dans les erreurs."""
     req = urllib.request.Request(f"https://api.telegram.org/bot{jeton}/{methode}", json.dumps(donnees).encode(),
                                  {"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            return json.load(r)["result"]
-    except urllib.error.HTTPError as e:
-        raise RuntimeError(f"Telegram refuse (erreur {e.code})") from None
-    except OSError:
-        raise RuntimeError("Telegram injoignable") from None
+    for essai in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.load(r)["result"]
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Telegram refuse (erreur {e.code})") from None
+        except OSError:
+            if essai < 2:
+                time.sleep(3)
+    raise RuntimeError("Telegram injoignable")
 
 
 def envoie(cfg, texte):
