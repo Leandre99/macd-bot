@@ -1,6 +1,6 @@
 # MACD Bot : signaux MACD + moyenne 200 sur Telegram
 
-Ce bot surveille l'or, le Step Index et 11 indices Volatility en **M15, M30, H1 et H4**, et envoie un message Telegram à chaque signal.
+Ce bot surveille l'or, le BTC/USD, le Step Index et 11 indices Volatility en **M15, M30, H1 et H4**, et envoie un message Telegram à chaque signal.
 **Il ne prend aucune position.** Les prix viennent de l'API publique de Deriv : ni compte, ni MT5, ni mot de passe.
 
 Projet indépendant de [TrendBot](https://github.com/Leandre99/Trenbot) ; seule la façon de lire Deriv et d'écrire sur
@@ -37,6 +37,8 @@ par trade. Il faut 33,3 % de gagnants pour être à zéro avant le spread.
 | M30 | 5 658 | 33,3 % | **-0,012 R** (±0,037) | 3 |
 | **H1** | **2 870** | **35,5 %** | **+0,058 R** (±0,053) | 1 à 2 |
 | H4 | 732 | 33,9 % | +0,012 R (±0,103) | 1 tous les 2 ou 3 jours |
+
+Le BTC/USD a été ajouté ensuite, avec trop peu de trades pour conclure (H1 : 46 trades en 11 mois).
 
 H1 est la seule unité positive dans les deux moitiés du passé. Le SL et le TP ont été choisis sur H1, ce qui l'avantage.
 Sans filtre, H1 donne +0,066 R (±0,046) : le filtre donne des signaux plus propres, pas un meilleur gain moyen.

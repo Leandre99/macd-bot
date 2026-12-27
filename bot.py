@@ -25,7 +25,7 @@ CONFIG, ETAT = ICI / "config.json", ICI / "etat.json"
 NB_BOUGIES = 1000
 DEFAUT = {
     "marches": {
-        "Or": "frxXAUUSD", "Step Index": "stpRNG",
+        "Or": "frxXAUUSD", "BTC/USD": "cryBTCUSD", "Step Index": "stpRNG",
         "Volatility 10": "R_10", "Volatility 25": "R_25", "Volatility 50": "R_50", "Volatility 75": "R_75",
         "Volatility 100": "R_100",
         "Volatility 10 (1s)": "1HZ10V", "Volatility 15 (1s)": "1HZ15V", "Volatility 25 (1s)": "1HZ25V",
