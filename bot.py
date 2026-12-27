@@ -87,7 +87,8 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
         lus += 1
         fermees = [x for x in b if x[0] + g <= maintenant]
         reste = []
-        for p in suivis.get(cle, []):
+        uniques = {(p["epoch"], p["sens"]): p for p in suivis.get(cle, [])}      # jamais deux « coupe » pour un signal
+        for p in uniques.values():
             fin = sortie(p, fermees)            # la sortie, elle, attend la fermeture de la bougie
             if fin == "COUPE":
                 gain = (b[-1][4] - p["prix"]) * (1 if p["sens"] == "ACHAT" else -1)
@@ -101,8 +102,9 @@ def passage(cfg, etat, dire, data=None, maintenant=None):
             reste.append(p)
         suivis[cle] = reste
         # Dernière bougie fermée, puis bougie en cours. Trop vieux (marché fermé) : rien.
-        deja = [x for x in envoyes.get(cle, []) if x[0] >= maintenant - 3 * g]
-        for vue in (fermees, b):
+        deja = [x for x in envoyes.get(cle, []) if x[0] >= maintenant - 3 * g] + [list(k) for k in uniques]
+        deja = [x for k, x in enumerate(deja) if x not in deja[:k]]
+        for vue in ((fermees, b) if len(fermees) < len(b) else (b,)):
             if not vue or vue[-1][0] + 2 * g <= maintenant:
                 continue
             for s in tous_les_signaux(vue, cfg["sl_atr"], cfg["objectif_r"], cfg["types"], cfg["filtre"]):

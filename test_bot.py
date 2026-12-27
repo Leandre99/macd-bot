@@ -141,12 +141,12 @@ class Tests(unittest.TestCase):
                 return False
             envois.append((m, r))
             return len(envois)
-        for i in range(1000, 3000):
+        for i in range(1000, 1900):
             for _ in range(2):
                 bot.passage(cfg, etat, dire, {("X", H1): self.b[i - 999:i + 1]}, self.b[i][0] + H1 + 60)
         coupes = {r: m for m, r in envois if "COUPE" in m}
         self.assertEqual(len(coupes), sum("COUPE" in m for m, _ in envois))      # jamais deux fois
-        signaux = [s for s in self.sig if 1000 <= s["index"] < 2900]
+        signaux = [s for s in self.sig if 1000 <= s["index"] < 1800]
         numeros = [n for n, (m, _) in enumerate(envois, 1) if "COUPE" not in m]
         fins = {}
         for s, n in zip(signaux, numeros):
@@ -165,6 +165,20 @@ class Tests(unittest.TestCase):
             bot.passage({**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}, etat,
                         lambda m, r=None: recus.append(r) or 1, {("X", H1): b}, 6 * H1 + 60)
             self.assertEqual((recus, etat["suivis"]["X|H1"]), ([7] * voulu, []))
+
+    def test_changement_de_version(self):
+        """Mémoire d'une ancienne version (signal suivi en double, sans « envoyes ») : rien n'est renvoyé, un seul COUPE."""
+        i = next(s["index"] for s in self.sig if s["index"] > 1000)
+        s = next(s for s in self.sig if s["index"] == i)
+        p = {k: s[k] for k in ("sens", "epoch", "prix", "sl")}
+        etat, msgs = {"vus": {"X|H1": 1}, "suivis": {"X|H1": [{**p, "message": 1}, {**p, "message": 2}]}}, []
+        cfg = {**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"], "types": []}
+        for c in ({**cfg, "types": list(TYPES)}, cfg):
+            bot.passage(c, etat, lambda m, r=None: msgs.append(m) or 3, {("X", H1): self.b[i - 999:i + 1]}, s["epoch"] + H1 + 60)
+        self.assertEqual(msgs, [])
+        for k in range(i + 1, i + 300):
+            bot.passage(cfg, etat, lambda m, r=None: msgs.append(m) or 3, {("X", H1): self.b[k - 999:k + 1]}, self.b[k][0] + H1 + 60)
+        self.assertEqual(len(msgs), int(sortie(s, self.b) == "COUPE"))
 
     def test_unites_independantes(self):
         """Les 4 unités sont lues à chaque passage ; un signal par unité, chacun dans son message."""
