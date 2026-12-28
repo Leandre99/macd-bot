@@ -26,6 +26,7 @@ class Tests(unittest.TestCase):
     def setUpClass(cls):
         cls.b = marche()
         cls.sig = tous_les_signaux(cls.b)
+        cls.envois = tous_les_signaux(cls.b, types=bot.DEFAUT["types"])      # ce que le bot envoie
 
     def test_trois_types_et_prix(self):
         longue = tous_les_signaux(marche(5, 40000))      # le rebond est rare
@@ -90,7 +91,7 @@ class Tests(unittest.TestCase):
 
     def test_passage(self):
         cfg = {**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}
-        s = next(s for s in self.sig if s["index"] > 1000)
+        s = next(s for s in self.envois if s["index"] > 1000)
         i, etat, msgs = s["index"], {}, []
         fen = lambda k: {("X", H1): self.b[k - 999:k + 1]}
         envoie = lambda m: msgs.append(m) or len(msgs)
@@ -112,27 +113,29 @@ class Tests(unittest.TestCase):
         cfg, etat, msgs = {**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}, {}, []
         for i in range(1000, 1600):
             bot.passage(cfg, etat, lambda m: msgs.append(m) or len(msgs), {("X", H1): self.b[i - 999:i + 1]}, self.b[i][0] + H1 + 60)
-        voulu = [s for s in self.sig if 1000 <= s["index"] < 1600]
+        voulu = [s for s in self.envois if 1000 <= s["index"] < 1600]
         self.assertGreater(len(voulu), 3)
+        self.assertFalse(any("Élan" in m for m in msgs))
+        self.assertTrue(any(s["type"] == "elan" and 1000 <= s["index"] < 1600 for s in self.sig))     # il y en avait à écarter
         self.assertEqual([m.split()[1] for m in msgs], [s["sens"] for s in voulu])
 
     def test_jamais_de_message_de_sortie(self):
         """Même avec la mémoire de l'ancienne version, le bot n'envoie que des signaux et n'en renvoie aucun."""
-        s = next(s for s in self.sig if s["index"] > 1000)
+        s = next(s for s in self.envois if s["index"] > 1000)
         i, msgs = s["index"], []
         p = {k: s[k] for k in ("sens", "epoch", "prix", "sl")} | {"message": 1}
         etat = {"envoyes": {"X|H1": [[s["epoch"], s["sens"]]]}, "suivis": {"X|H1": [p]}}
         cfg = {**bot.DEFAUT, "marches": {"X": "X"}, "unites": ["H1"]}
         for k in range(i, i + 300):
             bot.passage(cfg, etat, lambda m: msgs.append(m) or True, {("X", H1): self.b[k - 999:k + 1]}, self.b[k][0] + H1 + 60)
-        self.assertEqual(len(msgs), sum(i < x["index"] < i + 300 for x in self.sig))
+        self.assertEqual(len(msgs), sum(i < x["index"] < i + 300 for x in self.envois))
         self.assertTrue(all(m[0] in "🟢🔴" for m in msgs))
         self.assertNotIn("suivis", etat)
 
     def test_unites_independantes(self):
         """Les 4 unités sont lues à chaque passage ; un signal par unité, chacun dans son message."""
         cfg = {**bot.DEFAUT, "marches": {"X": "X"}}
-        i = next(s["index"] for s in self.sig if s["index"] > 1000)
+        i = next(s["index"] for s in self.envois if s["index"] > 1000)
         t = 1_800_014_400 // 86400 * 86400 + 12 * 3600
         data = {("X", g): [(t - g * (i + 1 - k), *self.b[k][1:]) for k in range(i - 999, i + 1)] for g in UNITES.values()}
         etat, msgs = {}, []

@@ -32,7 +32,7 @@ DEFAUT = {
         "Volatility 50 (1s)": "1HZ50V", "Volatility 75 (1s)": "1HZ75V", "Volatility 100 (1s)": "1HZ100V",
     },
     "unites": list(UNITES),     # unités surveillées : M15, M30, H1, H4
-    "types": list(TYPES),       # signaux actifs : elan, cassure, rebond
+    "types": ["cassure", "rebond"],   # signaux envoyés ; "elan" existe aussi mais n'est pas envoyé
     "filtre": True,             # écarte les signaux bizarres (moyenne 200 à plat ou traversée sans arrêt)
     "sl_atr": 2.0,              # SL à 2 fois la taille moyenne d'une bougie
     "objectif_r": 2.0,          # TP à 2 fois la distance du SL, donc 4 fois la taille moyenne d'une bougie
